@@ -1,0 +1,66 @@
+name: Kitten exact-source 128-32 STUT budget
+on:
+  push:
+    branches: [experimental-bt-audio]
+    paths: ['Kitten-FM1-128-32-STUT-compartido-EXPERIMENTAL.zip']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the experimental source package
+        run: |
+          echo 'bc3b1a3e49aee745a2bc9b52bbec845a17122555f0a9227b140d0a8f334705a7  Kitten-FM1-128-32-STUT-compartido-EXPERIMENTAL.zip' | sha256sum --check
+          unzip -q Kitten-FM1-128-32-STUT-compartido-EXPERIMENTAL.zip -d experiment
+      - name: Reconstruct exact Dec 8 stable code and apply optimizations
+        run: |
+          git clone https://github.com/isod89/sloop-fm1.git sloop
+          git -C sloop checkout ec9e53721cc576816a5750220391f2d0217c01cb
+          git -C sloop apply --check ../experiment/base-2026-12-08.patch
+          git -C sloop apply ../experiment/base-2026-12-08.patch
+          python3 experiment/compact_32.py sloop
+          python3 experiment/shared_stut.py sloop
+          python3 experiment/adapt_slicer_test.py sloop
+          cp experiment/scene32_test.c experiment/shared_stut_test.c sloop/tests/
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pillow fonttools
+      - name: Host regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd sloop
+          mkdir -p build/gen
+          python3 tools/gen_tables.py build/gen/felucca_tables.h
+          python3 tools/gen_fm6_patches.py build/gen/felucca_fm6.h
+          python3 tools/gen_samples.py build/gen/felucca_samples.h
+          python3 tools/gen_drumkits.py build/gen/felucca_drumkits.h
+          for t in scene32_test shared_stut_test slicer_test; do
+            cc -O2 -w -Ibuild/gen -Ifirmware/src -o build/$t tests/$t.c -lm
+            build/$t | tee -a ../regression.log
+          done
+      - name: JieLi toolchain and packaging SDK
+        run: |
+          cd sloop
+          sh tools/get_toolchain.sh
+          git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+      - name: Compile exact optimized Kitten (no Bluetooth yet)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd sloop
+          FM1_IDENTITY=FM-1_969 sh build.sh --release 2.8-kitten128usrkey 2>&1 | tee ../kitten-size.log
+          python3 -c "import os; n=os.path.getsize('build/felucca.bin'); print('FLASH: image %d B of 581564 B, free %d B' % (n,581564-n))" | tee -a ../kitten-size.log
+      - name: Save diagnostic logs, no firmware publication
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exact-kitten-budget-logs
+          path: |
+            kitten-size.log
+            regression.log
+          if-no-files-found: warn
