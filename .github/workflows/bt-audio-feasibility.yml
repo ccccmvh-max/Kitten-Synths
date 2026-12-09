@@ -1,0 +1,46 @@
+name: BT audio feasibility - not installable
+on:
+  push:
+    branches: [experimental-bt-audio]
+    paths: ['.github/workflows/bt-audio-feasibility.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        audio: ['false', 'true']
+    steps:
+      - name: Fetch pinned reference platform
+        run: |
+          git clone https://github.com/charlesvestal/fm1-base.git base
+          git -C base checkout c191340ae6b302e0eb8bd5645d76b09b946ba83e
+          git -C base submodule update --init --recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pillow
+      - name: Toolchain and packaging SDK
+        run: |
+          sh base/tools/get_toolchain.sh
+          git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+      - name: Compare reference platform with and without A2DP
+        shell: bash
+        env:
+          AUDIO: ${{ matrix.audio }}
+        run: |
+          set -o pipefail
+          cd base
+          sed -i -E "s/^bt_audio = true/bt_audio = $AUDIO/" examples/ble_own/fm1.toml
+          grep "^bt_audio = $AUDIO" examples/ble_own/fm1.toml
+          python3 tools/build.py examples/ble_own 2>&1 | tee ../a2dp-reference.log
+      - name: Log only - do not distribute reference firmware as Kitten
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a2dp-reference-${{ matrix.audio }}
+          path: a2dp-reference.log
+          if-no-files-found: warn
