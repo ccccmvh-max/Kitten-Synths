@@ -1,0 +1,58 @@
+name: BT radio full cost - lean audio comparison
+on:
+  push:
+    branches: [experimental-bt-audio]
+    paths: ['.github/workflows/bt-radio-budget.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [no_radio, lean_a2dp, full_a2dp]
+    steps:
+      - name: Fetch reference platform
+        run: |
+          git clone https://github.com/charlesvestal/fm1-base.git base
+          git -C base checkout c191340ae6b302e0eb8bd5645d76b09b946ba83e
+          git -C base submodule update --init --recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pillow
+      - name: Install compiler and SDK
+        run: |
+          sh base/tools/get_toolchain.sh
+          git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+      - name: Build profile (reference only, not Kitten)
+        shell: bash
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          set -euo pipefail
+          cd base
+          APP=examples/ble_own
+          # The example references btdev_page etc even when central is disabled;
+          # the platform exposes stubs for optional parts. Keep the example's other features fixed.
+          EXTRA=()
+          case "$PROFILE" in
+            no_radio) EXTRA+=(--no-ble);;
+            lean_a2dp)
+              sed -i -E 's/^ble_central = true/ble_central = false/; s/^ble_pairing = true/ble_pairing = false/; s/^bt_log = true/bt_log = false/' "$APP/fm1.toml"
+              printf '\nble_diag = false\n' >> "$APP/fm1.toml"
+              ;;
+            full_a2dp) ;;
+            *) exit 2;;
+          esac
+          cat "$APP/fm1.toml"
+          python3 tools/build.py "$APP" "${EXTRA[@]}" 2>&1 | tee ../radio-budget.log
+      - name: Save sizes and errors only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: radio-budget-${{ matrix.profile }}
+          path: radio-budget.log
+          if-no-files-found: warn
