@@ -202,4 +202,9 @@ p=dst/"tools/build.py"
 edit(p,'    flags = [*CFLAGS, "-Ifirmware/hal", "-Ifirmware/src", "-Ibuild/gen"]',
 '''    flags = [*CFLAGS, "-Ifirmware/hal", "-Ifirmware/src", "-Ibuild/gen"]
     flags.append("-DKITTEN_NATIVE_BT=1")''')
-print("Native Optimist A2DP/SSP/SBC integrated into legacy Kitten source; compiler verification required.")
+# Exact Kitten has 12,560 B unused data RAM but only 3,240 B spare POOL.
+# Relocate the ordinary CPU-accessed 8 KiB recording buffer into zeroed BSS.
+# No change to its length, sample rate, contents, DSP or radio queues.
+edit(src/"slicer.c",'static int16_t sl_buf[SL_LEN] __attribute__((section(".pool")));',
+     'static int16_t sl_buf[SL_LEN] __attribute__((aligned(4)));')
+print("Native Optimist A2DP/SSP/SBC integrated; full-size shared STUT moved from POOL to BSS.")
