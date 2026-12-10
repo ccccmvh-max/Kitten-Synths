@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [no_radio, lean_a2dp, full_a2dp]
+        profile: [lean_a2dp, lean_no_usb_audio, lean_lent_audio_mem]
     steps:
       - name: Fetch reference platform
         run: |
@@ -40,9 +40,15 @@ jobs:
           EXTRA=()
           case "$PROFILE" in
             no_radio) EXTRA+=(--no-ble);;
-            lean_a2dp)
+            lean_a2dp|lean_no_usb_audio|lean_lent_audio_mem)
               sed -i -E 's/^ble_central = true/ble_central = false/; s/^ble_pairing = true/ble_pairing = false/; s/^bt_log = true/bt_log = false/' "$APP/fm1.toml"
               printf '\nble_diag = false\n' >> "$APP/fm1.toml"
+              if [[ "$PROFILE" == lean_no_usb_audio ]]; then
+                printf '\nusb_audio_in = false\nusb_audio_out = false\n' >> "$APP/fm1.toml"
+              fi
+              if [[ "$PROFILE" == lean_lent_audio_mem ]]; then
+                printf '\nbt_audio_mem = "app"\n' >> "$APP/fm1.toml"
+              fi
               ;;
             full_a2dp) ;;
             *) exit 2;;
