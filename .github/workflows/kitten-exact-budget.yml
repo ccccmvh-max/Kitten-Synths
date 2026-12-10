@@ -16,7 +16,9 @@ jobs:
           echo '846646dde10e1e22224281e79c8f250c1c22fa816c9cd79ee5d460c8fd073288  Kitten-FM1-BT-AUDIO-recorte-SAMPLE-FUENTES.zip' | sha256sum --check
           unzip -q Kitten-FM1-BT-AUDIO-recorte-SAMPLE-FUENTES.zip -d experiment
       - name: Reconstruct exact Dec 8 stable code and apply optimizations
+        shell: bash
         run: |
+          set -euo pipefail
           git clone https://github.com/isod89/sloop-fm1.git sloop
           git -C sloop checkout ec9e53721cc576816a5750220391f2d0217c01cb
           git -C sloop apply --check ../experiment/base-2026-12-08.patch
