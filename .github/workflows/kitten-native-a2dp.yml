@@ -57,7 +57,7 @@ jobs:
                                    looped=False, sr=TR, root16=960, pred=st[0], idx=st[1], key=None)])
                       return
                   entries = []
-                  for k, (_, s, loop, root) in enumerate(cc0_entries(name, kind)):'''.replace('\n          ', '\n'))
+                  for k, (_, s, loop, root) in enumerate(cc0_entries(name, kind)):''')
           p.write_text(s)
           PY
             echo REFERENCE_OLDER_FORK_ONLY > source-version.txt
