@@ -45,6 +45,7 @@ jobs:
             # Do NOT publish this fallback binary as the user's Dec 8 build.
             (cd sloop; for p in ../muug.patch ../fix-*.patch; do git apply --index "$p"; done)
             python3 tools/fix26_live_sections.py sloop
+            python3 tools/kitten_shared_stut.py sloop
             python3 - <<'PY'
           from pathlib import Path
           p=Path("sloop/tools/gen_samples.py")
