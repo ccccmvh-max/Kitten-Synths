@@ -89,7 +89,14 @@ jobs:
       - name: Toolchain and packaging SDK
         run: |
           sh sloop/tools/get_toolchain.sh
-          git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+          for attempt in 1 2 3; do
+            if git -c http.version=HTTP/1.1 clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"; then
+              break
+            fi
+            rm -rf "$HOME/fw-AC79_AIoT_SDK"
+            test "$attempt" -lt 3 || exit 1
+            sleep 3
+          done
       - name: Compile real A2DP and Kitten together
         shell: bash
         run: |
