@@ -1,0 +1,96 @@
+name: Kitten native A2DP integration - experimental
+on:
+  push:
+    branches: [experimental-bt-audio]
+    paths:
+      - '.github/workflows/kitten-native-a2dp.yml'
+      - 'tools/kitten_native_a2dp.py'
+      - 'Kitten-FM1-BT-AUDIO-recorte-SAMPLE-FUENTES.zip'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-22.04
+    env:
+      FM1_IDENTITY: FM-1_969
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pillow fonttools
+      - name: Reconstruct Kitten source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/isod89/sloop-fm1.git sloop
+          git -C sloop checkout ec9e53721cc576816a5750220391f2d0217c01cb
+          z=Kitten-FM1-BT-AUDIO-recorte-SAMPLE-FUENTES.zip
+          if [[ -f "$z" ]]; then
+            echo "846646dde10e1e22224281e79c8f250c1c22fa816c9cd79ee5d460c8fd073288  $z" | sha256sum --check
+            unzip -q "$z" -d experiment
+            git -C sloop apply --check ../experiment/base-2026-12-08.patch
+            git -C sloop apply ../experiment/base-2026-12-08.patch
+            python3 experiment/compact_32.py sloop
+            python3 experiment/shared_stut.py sloop
+            python3 experiment/adapt_slicer_test.py sloop
+            cp experiment/scene32_test.c experiment/shared_stut_test.c sloop/tests/
+            python3 experiment/verify_factory_samples.py sloop factory-original.json baseline | tee factory-baseline.log
+            python3 experiment/remove_factory_samples.py sloop
+            python3 experiment/verify_factory_samples.py sloop factory-original.json | tee factory-recorte.log
+            echo EXACT_DEC8 > source-version.txt
+          else
+            # Public fork source only: prove that the real backend compiles first.
+            # Do NOT publish this fallback binary as the user's Dec 8 build.
+            (cd sloop; for p in ../muug.patch ../fix-*.patch; do git apply --index "$p"; done)
+            python3 tools/fix26_live_sections.py sloop
+            python3 - <<'PY'
+          from pathlib import Path
+          p=Path("sloop/tools/gen_samples.py")
+          s=p.read_text()
+          anchor='        entries = []\n        for k, (_, s, loop, root) in enumerate(cc0_entries(name, kind)):'
+          assert s.count(anchor)==1, "sample generator has changed"
+          s=s.replace(anchor, '''        if name in {"VIBES", "HORNS", "FLUTE", "SCRCH"}:
+                      off, st = self.add([0] * 256, 256)
+                      self.add_set(name, kind, [dict(off=off, n=256, ls=256, le=256,
+                                   looped=False, sr=TR, root16=960, pred=st[0], idx=st[1], key=None)])
+                      return
+                  entries = []
+                  for k, (_, s, loop, root) in enumerate(cc0_entries(name, kind)):'''.replace('\n          ', '\n'))
+          p.write_text(s)
+          PY
+            echo REFERENCE_OLDER_FORK_ONLY > source-version.txt
+          fi
+          cat source-version.txt
+      - name: Fetch real native A2DP stack from Optimist
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/w0ts/optimist.git optimist
+          git -C optimist checkout f7b4ce602cfda73fabdee8f9e75ca8ab19e6c744
+          python3 tools/kitten_native_a2dp.py sloop optimist
+      - name: Toolchain and packaging SDK
+        run: |
+          sh sloop/tools/get_toolchain.sh
+          git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+      - name: Compile real A2DP and Kitten together
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KITTEN_ART="$PWD/splashes y logos"
+          cd sloop
+          sh build.sh --release 2.8-kittenbtdev 2>&1 | tee ../native-a2dp-build.log
+          python3 -c "from pathlib import Path; n=Path('build/felucca.bin').stat().st_size; print('FLASH: image %d B of 581564 B, free %d B' % (n,581564-n))" | tee -a ../native-a2dp-build.log
+          grep -q 'bt_audio_feed' build/felucca.dis
+      - name: Upload diagnostics only, no flashing
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kitten-native-a2dp-diagnostics
+          path: |
+            native-a2dp-build.log
+            source-version.txt
+            factory-baseline.log
+            factory-recorte.log
+          if-no-files-found: warn
