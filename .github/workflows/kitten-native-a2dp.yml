@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       FM1_IDENTITY: FM-1_969
+      KITTEN_SHORT_STEPS: '64'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -112,7 +113,7 @@ jobs:
           set -euo pipefail
           grep -qx EXACT_DEC8 source-version.txt
           mkdir -p candidate
-          cp sloop/build/felucca-2.8-kittenbtdev.fwsc candidate/
+          cp sloop/build/felucca-2.8-kittenbtdev.fwsc candidate/Kitten-FM1-128-64-240x320-USR3-USR4-Bluetooth-V02.fwsc
           cp sloop/LICENSE candidate/LICENSE
           cp native-a2dp-build.log regression.log factory-recorte.log candidate/
           printf '%s\n' 'EXPERIMENTAL: compiled and host regression tested; not tested on physical FM-1. Keep Dec 8 working firmware for recovery. A2DP pairing keys are RAM-only in this candidate.' > candidate/README.txt
@@ -120,7 +121,7 @@ jobs:
         if: ${{ success() && hashFiles('Kitten-FM1-BT-AUDIO-recorte-SAMPLE-FUENTES.zip') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Kitten-FM1-native-A2DP-EXPERIMENTAL
+          name: Kitten-FM1-128-64-240x320-USR3-USR4-Bluetooth-V02
           path: candidate/
           if-no-files-found: error
       - name: Upload diagnostics only, no flashing
