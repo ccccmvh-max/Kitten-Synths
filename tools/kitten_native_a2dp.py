@@ -32,10 +32,17 @@ shutil.copy2(hal/"ble_rf_tables_v15.h",gen/"ble_rf_tables.h")
 # Reserve E7000..E9FFF, retain USR4 at EA000..F9FFF (64 KiB, not 76).
 # No RF trim is fabricated; the upstream CRC-checked reader still fails closed.
 flash = hal / "fm1_flash.h"
-edit(flash, '#define FL_USR4_LO      0x000E7000u                /* the user sample slot USR4 (eng_sample.c), 80 KiB; SLOOP 2.4 */',
-     '#define FL_USR4_LO      0x000EA000u                /* USR4: after protected RF VM and BTIF */')
-edit(flash, '#define FL_USR4_HI      0x000FA000u                /* 76 KiB for samples; the last sector is the second drum track\'s */',
-     '#define FL_USR4_HI      0x000FA000u                /* 64 KiB; Kitten drum/extra storage unchanged */')
+# Match the numeric definitions rather than their comments (which vary by patch).
+import re
+def define_value(p, name, old, new):
+    data = p.read_text()
+    pattern = r"(?m)^(#define[ \t]+" + re.escape(name) + r"[ \t]+)" + re.escape(old) + r"(?=[ \t/\r\n]|$)"
+    data, count = re.subn(pattern, lambda m: m.group(1) + new, data)
+    if count != 1:
+        raise RuntimeError(f"{p}: unexpected {name} definition")
+    p.write_text(data)
+define_value(flash, "FL_USR4_LO", "0x000E7000u", "0x000EA000u")
+define_value(flash, "FL_USR4_HI", "0x000FA000u", "0x000FA000u")
 # Defense in depth: reject even an accidental future write spanning RF sectors,
 # including from the loader, but leave the SPI read path unrestricted.
 edit(flash, 'typedef struct { uint32_t sfc_con, spi_con; } fl_saved_t;',
@@ -47,8 +54,7 @@ edit(flash, 'if (!FL_RANGE_OK(off, 0x1000u) || (off & 0xFFFu))',
 edit(flash, 'if (!FL_RANGE_OK(off, n) ||',
      'if (!FL_RANGE_OK(off, n) || !FL_RF_SAFE(off, n) ||')
 sample = src / "eng_sample.c"
-edit(sample, '#define SMP_USER4_BASE 0xE7000u                     /* USR4 (2.4): the free flash after the FM6 bank, 0xE7000..0xFAFFF */',
-     '#define SMP_USER4_BASE 0xEA000u                     /* USR4: 0xEA000..0xF9FFF; RF sectors reserved */')
+define_value(sample, "SMP_USER4_BASE", "0xE7000u", "0xEA000u")
 edit(sample, '(k) == 3u ? SMP_USER_SIZE - 0x1000u : SMP_USER_SIZE)',
      '(k) == 3u ? 0x10000u : SMP_USER_SIZE)')
 edit(sample, '#define SMP_USER_DATA 512u',
