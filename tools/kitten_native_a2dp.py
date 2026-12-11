@@ -72,6 +72,19 @@ edit(test, 'FL_STORE_OK(0xE7000u, 0x13000u) && !FL_STORE_OK(0xE7000u, 0x13001u)'
 edit(test, 'USR4: 0xE7000..0xF9FFF (2.8-kitten: 76 KiB)', 'USR4: 0xEA000..0xF9FFF (64 KiB, RF protected)')
 print("RF VM/BTIF reserved; USR4 now 64 KiB; existing trims must be recovered from this unit if absent.")
 
+# The previous hardware test streamed to AirPods with 2ND CORE OFF.
+# Optimist documents that halting and restarting CPU1 after boot often fails.
+# Instead warm up the RF front end before Kitten starts CPU1 or the audio ISR.
+# Refuse a first RF start under a live CPU1, including after bootguard recovery.
+inq = src / "bt/bt_inq.c"
+edit(inq, 'BTI_LATCH_HUNG = 0xE2 };',
+     'BTI_LATCH_HUNG = 0xE2, BTI_NEED_BOOT = 0xE3 };')
+edit(inq, '    if (!ble_vm_scan(bti_vm_rd, 0, &info, &t, 0, 0)) {',
+     '''    if (cpu1_on()) {
+        if (bti_st.phase != BTI_NO_TRIMS) bti_st.phase = BTI_NEED_BOOT;
+        return 0;
+    }
+    if (!ble_vm_scan(bti_vm_rd, 0, &info, &t, 0, 0)) {''')
 # Keep the old interrupt controller implementation except the missing hold helper.
 irq=hal/"fm1_irq.h"
 if "fm1_irq_hold(" not in irq.read_text():
@@ -113,6 +126,7 @@ static inline void con_hex(uint32_t v,uint32_t d) {(void)v;(void)d;}
 #endif
 #include "bt/bt_inq.c"
 static int kb_radio_no_trims(void) { return bti_st.phase==BTI_NO_TRIMS; }
+static int kb_radio_need_boot(void) { return bti_st.phase==BTI_NEED_BOOT; }
 static void kb_radio_stop(void) { bti_run_stop(); }
 #endif
 #include "main.c"''')
@@ -126,6 +140,17 @@ edit(p,"    for (i = 0; i < n; i++) {",'''#ifdef KITTEN_NATIVE_BT
 #endif
     for (i = 0; i < n; i++) {''')
 p=src/"main.c"
+edit(p,"    cpu1_boot();",'''#ifdef KITTEN_NATIVE_BT
+    /* First RF start is receive-only setup, not an inquiry or connection.
+     * Skip it after a failed boot; OFF keeps the proven lazy radio path.
+     * No trim data is written and no CPU1 hold/restart is attempted. */
+    if (!cpu1_off && !bootguard.failed) {
+        fm1_wdt_feed();
+        (void)bti_radio_up();
+        fm1_wdt_feed();
+    }
+#endif
+    cpu1_boot();''')
 edit(p,"    timer5_start();",'''#ifdef KITTEN_NATIVE_BT
     bti_attach();
 #endif
@@ -138,6 +163,7 @@ edit(p,"        usb_retry(fm1_ms);",'''        usb_retry(fm1_ms);
 # Use the native driver's functions, not a fake fm1-base API.
 (src/"kitten_native_bt_menu.h").write_text('''/* Experimental native A2DP UI bridge. Pairing keys remain in RAM for now. */
 static int kb_radio_no_trims(void);
+static int kb_radio_need_boot(void);
 static void kb_radio_stop(void);
 static unsigned kb_index;
 static unsigned kb_scan_error;
@@ -149,7 +175,7 @@ static const char *kb_name(void) {
 }
 static const char *kb_status(void) {
     if (bta_state()==BTA_S_SCANNING && fm1_ms-kb_scan_at>15000u) { kb_radio_stop(); kb_scan_error=3; }
-    if (kb_scan_error) return kb_scan_error==1 ? "NO RF TRIMS" : kb_scan_error==2 ? "SCAN START ERR" : "RADIO TIMEOUT";
+    if (kb_scan_error) return kb_scan_error==1 ? "NO RF TRIMS" : kb_scan_error==2 ? "SCAN START ERR" : kb_scan_error==4 ? "REBOOT BT" : "RADIO TIMEOUT";
     switch (bta_state()) {
     case BTA_S_OFF: return "OFF";
     case BTA_S_SCANNING: return "SCANNING";
@@ -187,7 +213,7 @@ static void kb_set(unsigned row,int32_t s) {
         if(state==BTA_S_SCANNING) { if(s<=0) bta_scan(0); }
         else if(s>=0) {
             kb_index=0; kb_scan_error=0; bta_scan(1); kb_scan_at=fm1_ms;
-            if (bta_state()!=BTA_S_SCANNING) kb_scan_error=kb_radio_no_trims() ? 1 : 2;
+            if (bta_state()!=BTA_S_SCANNING) kb_scan_error=kb_radio_no_trims() ? 1 : kb_radio_need_boot() ? 4 : 2;
         }
     } else if(row==3) {
         if(busy) { if(s<=0) bta_hangup(); }
