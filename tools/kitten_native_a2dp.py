@@ -291,3 +291,23 @@ edit(p,'    flags = [*CFLAGS, "-Ifirmware/hal", "-Ifirmware/src", "-Ibuild/gen"]
 edit(src/"slicer.c",'static int16_t sl_buf[SL_LEN] __attribute__((section(".pool")));',
      'static int16_t sl_buf[SL_LEN] __attribute__((aligned(4)));')
 print("Native Optimist A2DP/SSP/SBC integrated; full-size shared STUT moved from POOL to BSS.")
+
+# V02 step 1: lift ANALOG only by 20% before the track mixer. Keep the
+# existing master limiter and the RF/flash layout untouched in this candidate.
+# Check the exact reconstructed source, not an assumed substitute.
+analog = src / "eng_analog.c"
+edit(analog, '        out[i] += mulq15(mulq15(s, amp_at(m, i)), VOICE_FS) << 1;',
+     '''        int32_t analog_out = mulq15(mulq15(s, amp_at(m, i)), VOICE_FS) * 2;
+        out[i] += analog_out + analog_out / 5;''')
+print("V02 incremental: ANALOG +20% before track mixer; master limiter unchanged.")
+# Record the exact sample layout and CPU1/mixer hooks for the next V02 changes.
+# No flash writes, no relocation until firmware and editor agree on slot mapping.
+for label, file, pattern in (
+    ("sample layout", src / "eng_sample.c", r"^#define SMP_USER"),
+    ("flash layout", hal / "fm1_flash.h", r"^#define FL_(DATA|USR|GLOB|FM6|OTA|RF)"),
+    ("mix dynamics", src / "fx.c", r"G_DUCK|duck_block|cpu1_run|cpu1_wait|limiter"),
+):
+    print("V02 diagnostics:", label)
+    for line in file.read_text().splitlines():
+        if re.search(pattern, line):
+            print(line)
