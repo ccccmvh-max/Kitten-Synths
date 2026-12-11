@@ -56,9 +56,9 @@ edit(flash, 'if (!FL_RANGE_OK(off, n) ||',
 sample = src / "eng_sample.c"
 define_value(sample, "SMP_USER4_BASE", "0xE7000u", "0xEA000u")
 edit(sample, '(k) == 3u ? SMP_USER_SIZE - 0x1000u : SMP_USER_SIZE)',
-     '(k) == 3u ? 0x10000u : SMP_USER_SIZE)')
+     '(k) == 3u ? (64u * 1024u) : SMP_USER_SIZE)')
 edit(sample, '#define SMP_USER_DATA 512u',
-     '''_Static_assert(SMP_USER_OFF(3u) == 0xEA000u && SMP_USER_LEN(3u) == 0x10000u &&
+     '''_Static_assert(SMP_USER_OFF(3u) == 0xEA000u && SMP_USER_LEN(3u) == (64u * 1024u) &&
     SMP_USER_OFF(3u) + SMP_USER_LEN(3u) == 0xFA000u, "USR4 must not overlap RF or Kitten storage");
 #define SMP_USER_DATA 512u''')
 loader = dst / "firmware/loader/ldr_core.c"
@@ -68,7 +68,7 @@ edit(loader, '        uint8_t r[80];\n        if (ldr_fread(s - 0x100u, r, 80))'
 test = dst / "tests/userkit_test.c"
 edit(test, 'SMP_USER_OFF(3u) == 0xE7000u', 'SMP_USER_OFF(3u) == 0xEA000u')
 edit(test, 'FL_STORE_OK(0xE7000u, 0x13000u) && !FL_STORE_OK(0xE7000u, 0x13001u)',
-     'FL_STORE_OK(0xEA000u, 0x10000u) && !FL_STORE_OK(0xEA000u, 0x10001u) && !FL_STORE_OK(0xE8000u, 0x1000u) && !FL_STORE_OK(0xE9000u, 0x1000u)')
+     'FL_STORE_OK(0xEA000u, (64u * 1024u)) && !FL_STORE_OK(0xEA000u, (64u * 1024u + 1u)) && !FL_STORE_OK(0xE8000u, 0x1000u) && !FL_STORE_OK(0xE9000u, 0x1000u)')
 edit(test, 'USR4: 0xE7000..0xF9FFF (2.8-kitten: 76 KiB)', 'USR4: 0xEA000..0xF9FFF (64 KiB, RF protected)')
 print("RF VM/BTIF reserved; USR4 now 64 KiB; existing trims must be recovered from this unit if absent.")
 
