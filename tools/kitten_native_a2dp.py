@@ -311,3 +311,53 @@ for label, file, pattern in (
     for line in file.read_text().splitlines():
         if re.search(pattern, line):
             print(line)
+
+# V02 step 2: try full-length LITE and DRUM2 scenes with the original
+# 8 KiB STUT buffer in POOL. The last build has 11,432 B spare POOL
+# and 4,352 B spare BSS. Restoring 128 adds 10,560 B to BSS, while
+# moving the unchanged STUT buffer back saves 8,192 B. The target
+# linker's independent bounds checks must still pass.
+import os
+import subprocess
+steps = int(os.environ.get("KITTEN_SHORT_STEPS", "128"))
+if steps not in (32, 64, 128):
+    raise RuntimeError("unsupported short track length")
+edit(src/"core.h", "#define KIT_SHORT_STEPS 32u", "#define KIT_SHORT_STEPS %du" % steps)
+edit(src/"slicer.c", 'static int16_t sl_buf[SL_LEN] __attribute__((aligned(4)));',
+     'static int16_t sl_buf[SL_LEN] __attribute__((section(".pool")));')
+# The original host test exercises the 32-step boundary. Make its
+# expectations match the actual selected length, preserving the checks
+# for all four scenes, locks, microtiming, drum data and song recall.
+p = dst/"tests/scene32_test.c"
+edit(p, "? 32u : 128u", "? KIT_SHORT_STEPS : 128u")
+edit(p, "t->p[P_SLEN]==32 && TDRUM2->p[P_SLEN]==32",
+     "t->p[P_SLEN]==KIT_SHORT_STEPS && TDRUM2->p[P_SLEN]==KIT_SHORT_STEPS")
+edit(p, "assert(t->step[127].n==0 && t->step[127].time==ST_REST);",
+     "assert(KIT_SHORT_STEPS==128u ? t->step[127].n==1 && t->step[127].time==ST_NOTE : t->step[127].n==0 && t->step[127].time==ST_REST);")
+edit(p, "t->lock[1].step==LOCK_FREE", "t->lock[1].step==(KIT_SHORT_STEPS==128u ? 127u : LOCK_FREE)")
+edit(p, "full.p[P_SLEN]==32 && full.step[31].note[0]==62 && full.step[127].time==ST_REST",
+     "full.p[P_SLEN]==KIT_SHORT_STEPS && full.step[31].note[0]==62 && full.step[127].time==(KIT_SHORT_STEPS==128u ? ST_NOTE : ST_REST)")
+edit(p, "        t->step[127]=t->step[31];",
+     "        t->step[KIT_SHORT_STEPS-1u]=t->step[31];\n        t->step[127]=t->step[31];")
+edit(p, "        assert(t->step[31].n==1 && t->step[31].note[0]==60+s);",
+     "        assert(t->step[31].n==1 && t->step[31].note[0]==60+s);\n        assert(t->step[KIT_SHORT_STEPS-1u].n==1 && t->step[KIT_SHORT_STEPS-1u].note[0]==60+s);")
+subprocess.run(["cc","-O2","-w","-Ibuild/gen","-Ifirmware/src","-o","build/scene_v02_test","tests/scene32_test.c","-lm"], cwd=dst, check=True)
+subprocess.run(["./build/scene_v02_test"], cwd=dst, check=True)
+print("V02: scene and song host regression passed at %d steps; target RAM check still required." % steps)
+
+# Extend the early RF warmup to the BR/EDR and LE baseband, which the
+# earlier build initialized lazily on the first scan under a running CPU1.
+# No runtime halt/restart of CPU1; leave the existing one-core lazy path.
+p = src/"main.c"
+edit(p, "        (void)bti_radio_up();",
+     """        bti_attach();
+        if (bti_radio_up()) {
+            bti_defaults();
+            bti_bredr_up();
+            if (bti.o_ble) bti_le_up();
+            fm1_br_irqs_hold(1);
+        }""")
+# Attach only once in the two-core path; still attach for the lazy path.
+edit(p, "    bti_attach();\n#endif\n    timer5_start();",
+     "    if (cpu1_off || bootguard.failed) bti_attach();\n#endif\n    timer5_start();")
+print("V02: experimental early RF/BR/LE initialization before CPU1; hardware test required.")
