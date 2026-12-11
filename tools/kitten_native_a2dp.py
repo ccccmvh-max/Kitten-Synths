@@ -319,12 +319,14 @@ for label, file, pattern in (
 # linker's independent bounds checks must still pass.
 import os
 import subprocess
-steps = int(os.environ.get("KITTEN_SHORT_STEPS", "128"))
+steps = int(os.environ.get("KITTEN_SHORT_STEPS", "64"))
 if steps not in (32, 64, 128):
     raise RuntimeError("unsupported short track length")
 edit(src/"core.h", "#define KIT_SHORT_STEPS 32u", "#define KIT_SHORT_STEPS %du" % steps)
-edit(src/"slicer.c", 'static int16_t sl_buf[SL_LEN] __attribute__((aligned(4)));',
-     'static int16_t sl_buf[SL_LEN] __attribute__((section(".pool")));')
+# At 64 steps keep STUT in BSS; the 128-step trial failed the 8 KiB pool reserve.
+if steps == 128:
+    edit(src/"slicer.c", 'static int16_t sl_buf[SL_LEN] __attribute__((aligned(4)));',
+         'static int16_t sl_buf[SL_LEN] __attribute__((section(".pool")));')
 # The original host test exercises the 32-step boundary. Make its
 # expectations match the actual selected length, preserving the checks
 # for all four scenes, locks, microtiming, drum data and song recall.
