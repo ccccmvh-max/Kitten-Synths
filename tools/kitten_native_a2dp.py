@@ -67,6 +67,8 @@ static inline void con_hex(uint32_t v,uint32_t d) {(void)v;(void)d;}
 #include "bt/console_parse.h"
 #endif
 #include "bt/bt_inq.c"
+static int kb_radio_no_trims(void) { return bti_st.phase==BTI_NO_TRIMS; }
+static void kb_radio_stop(void) { bti_run_stop(); }
 #endif
 #include "main.c"''')
 # The native backend receives Q15, not the shifted 24-bit DAC samples.
@@ -90,6 +92,8 @@ edit(p,"        usb_retry(fm1_ms);",'''        usb_retry(fm1_ms);
 #endif''')
 # Use the native driver's functions, not a fake fm1-base API.
 (src/"kitten_native_bt_menu.h").write_text('''/* Experimental native A2DP UI bridge. Pairing keys remain in RAM for now. */
+static int kb_radio_no_trims(void);
+static void kb_radio_stop(void);
 static unsigned kb_index;
 static unsigned kb_scan_error;
 static uint32_t kb_scan_at;
@@ -99,7 +103,7 @@ static const char *kb_name(void) {
     return bta_dev_name(kb_index);
 }
 static const char *kb_status(void) {
-    if (bta_state()==BTA_S_SCANNING && fm1_ms-kb_scan_at>15000u) { bti_run_stop(); kb_scan_error=3; }
+    if (bta_state()==BTA_S_SCANNING && fm1_ms-kb_scan_at>15000u) { kb_radio_stop(); kb_scan_error=3; }
     if (kb_scan_error) return kb_scan_error==1 ? "NO RF TRIMS" : kb_scan_error==2 ? "SCAN START ERR" : "RADIO TIMEOUT";
     switch (bta_state()) {
     case BTA_S_OFF: return "OFF";
@@ -138,7 +142,7 @@ static void kb_set(unsigned row,int32_t s) {
         if(state==BTA_S_SCANNING) { if(s<=0) bta_scan(0); }
         else if(s>=0) {
             kb_index=0; kb_scan_error=0; bta_scan(1); kb_scan_at=fm1_ms;
-            if (bta_state()!=BTA_S_SCANNING) kb_scan_error=bti_st.phase==BTI_NO_TRIMS ? 1 : 2;
+            if (bta_state()!=BTA_S_SCANNING) kb_scan_error=kb_radio_no_trims() ? 1 : 2;
         }
     } else if(row==3) {
         if(busy) { if(s<=0) bta_hangup(); }
