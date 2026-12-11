@@ -27,6 +27,45 @@ gen=dst/"build/gen"
 gen.mkdir(parents=True,exist_ok=True)
 shutil.copy2(hal/"ble_rf_tables_v15.h",gen/"ble_rf_tables.h")
 
+# Preserve stock RF calibration and the classic BT address. The Dec 8 Kitten
+# exact source used E7000..F9FFF for USR4, overlapping stock V15's VM/BTIF.
+# Reserve E7000..E9FFF, retain USR4 at EA000..F9FFF (64 KiB, not 76).
+# No RF trim is fabricated; the upstream CRC-checked reader still fails closed.
+flash = hal / "fm1_flash.h"
+edit(flash, '#define FL_USR4_LO      0x000E7000u                /* the user sample slot USR4 (eng_sample.c), 80 KiB; SLOOP 2.4 */',
+     '#define FL_USR4_LO      0x000EA000u                /* USR4: after protected RF VM and BTIF */')
+edit(flash, '#define FL_USR4_HI      0x000FA000u                /* 76 KiB for samples; the last sector is the second drum track\'s */',
+     '#define FL_USR4_HI      0x000FA000u                /* 64 KiB; Kitten drum/extra storage unchanged */')
+# Defense in depth: reject even an accidental future write spanning RF sectors,
+# including from the loader, but leave the SPI read path unrestricted.
+edit(flash, 'typedef struct { uint32_t sfc_con, spi_con; } fl_saved_t;',
+     '''#define FL_RF_SAFE(off, n) ((uint32_t)(off) >= 0x000EA000u || \\
+    ((uint32_t)(off) <= 0x000E7000u && (uint32_t)(n) <= 0x000E7000u - (uint32_t)(off)))
+typedef struct { uint32_t sfc_con, spi_con; } fl_saved_t;''')
+edit(flash, 'if (!FL_RANGE_OK(off, 0x1000u) || (off & 0xFFFu))',
+     'if (!FL_RANGE_OK(off, 0x1000u) || !FL_RF_SAFE(off, 0x1000u) || (off & 0xFFFu))')
+edit(flash, 'if (!FL_RANGE_OK(off, n) ||',
+     'if (!FL_RANGE_OK(off, n) || !FL_RF_SAFE(off, n) ||')
+sample = src / "eng_sample.c"
+edit(sample, '#define SMP_USER4_BASE 0xE7000u                     /* USR4 (2.4): the free flash after the FM6 bank, 0xE7000..0xFAFFF */',
+     '#define SMP_USER4_BASE 0xEA000u                     /* USR4: 0xEA000..0xF9FFF; RF sectors reserved */')
+edit(sample, '(k) == 3u ? SMP_USER_SIZE - 0x1000u : SMP_USER_SIZE)',
+     '(k) == 3u ? 0x10000u : SMP_USER_SIZE)')
+edit(sample, '#define SMP_USER_DATA 512u',
+     '''_Static_assert(SMP_USER_OFF(3u) == 0xEA000u && SMP_USER_LEN(3u) == 0x10000u &&
+    SMP_USER_OFF(3u) + SMP_USER_LEN(3u) == 0xFA000u, "USR4 must not overlap RF or Kitten storage");
+#define SMP_USER_DATA 512u''')
+loader = dst / "firmware/loader/ldr_core.c"
+edit(loader, '        uint8_t r[80];\n        if (ldr_fread(s - 0x100u, r, 80))',
+     '        uint8_t r[80];\n        if (s > 0xE7000u && s <= 0xEA000u) continue; /* RF VM and BTIF */\n        if (ldr_fread(s - 0x100u, r, 80))')
+# Keep the existing host layout test aligned with the actual new bounds.
+test = dst / "tests/userkit_test.c"
+edit(test, 'SMP_USER_OFF(3u) == 0xE7000u', 'SMP_USER_OFF(3u) == 0xEA000u')
+edit(test, 'FL_STORE_OK(0xE7000u, 0x13000u) && !FL_STORE_OK(0xE7000u, 0x13001u)',
+     'FL_STORE_OK(0xEA000u, 0x10000u) && !FL_STORE_OK(0xEA000u, 0x10001u) && !FL_STORE_OK(0xE8000u, 0x1000u) && !FL_STORE_OK(0xE9000u, 0x1000u)')
+edit(test, 'USR4: 0xE7000..0xF9FFF (2.8-kitten: 76 KiB)', 'USR4: 0xEA000..0xF9FFF (64 KiB, RF protected)')
+print("RF VM/BTIF reserved; USR4 now 64 KiB; existing trims must be recovered from this unit if absent.")
+
 # Keep the old interrupt controller implementation except the missing hold helper.
 irq=hal/"fm1_irq.h"
 if "fm1_irq_hold(" not in irq.read_text():
