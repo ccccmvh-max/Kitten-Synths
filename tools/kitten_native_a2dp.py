@@ -91,12 +91,16 @@ edit(p,"        usb_retry(fm1_ms);",'''        usb_retry(fm1_ms);
 # Use the native driver's functions, not a fake fm1-base API.
 (src/"kitten_native_bt_menu.h").write_text('''/* Experimental native A2DP UI bridge. Pairing keys remain in RAM for now. */
 static unsigned kb_index;
+static unsigned kb_scan_error;
+static uint32_t kb_scan_at;
 static const char *kb_name(void) {
     if (!bta.n) return bta.have_last ? bta.last_name : "NONE";
     if (kb_index>=bta.n) kb_index=0;
     return bta_dev_name(kb_index);
 }
 static const char *kb_status(void) {
+    if (bta_state()==BTA_S_SCANNING && fm1_ms-kb_scan_at>15000u) { bti_run_stop(); kb_scan_error=3; }
+    if (kb_scan_error) return kb_scan_error==1 ? "NO RF TRIMS" : kb_scan_error==2 ? "SCAN START ERR" : "RADIO TIMEOUT";
     switch (bta_state()) {
     case BTA_S_OFF: return "OFF";
     case BTA_S_SCANNING: return "SCANNING";
@@ -112,7 +116,7 @@ static const char *kb_status(void) {
     }
 }
 static uint32_t kb_sig(void) {
-    uint32_t sig=bta_state()+37u*bta.mode+131u*bta.n+257u*kb_index;
+    uint32_t sig=bta_state()+37u*bta.mode+131u*bta.n+257u*kb_index+521u*kb_scan_error;
     const char *s=kb_name();
     while(*s) sig=sig*33u+(unsigned char)*s++;
     return sig;
@@ -122,6 +126,7 @@ static void kb_set(unsigned row,int32_t s) {
     int busy=state>=BTA_S_PAGING && state<=BTA_S_STREAMING;
     if (row==0) {
         int on=s>0?1:s<0?0:bta.mode==BTA_OFF;
+        kb_scan_error=0;
         if (on && bta.mode==BTA_OFF) bta_start(BTA_MAN);
         else if (!on && bta.mode!=BTA_OFF) bta_stop();
         return;
@@ -131,7 +136,10 @@ static void kb_set(unsigned row,int32_t s) {
         if(bta.n) kb_index=(kb_index+(s<0?bta.n-1u:1u))%bta.n;
     } else if (row==2 && !busy) {
         if(state==BTA_S_SCANNING) { if(s<=0) bta_scan(0); }
-        else if(s>=0) { kb_index=0; bta_scan(1); }
+        else if(s>=0) {
+            kb_index=0; kb_scan_error=0; bta_scan(1); kb_scan_at=fm1_ms;
+            if (bta_state()!=BTA_S_SCANNING) kb_scan_error=bti_st.phase==BTI_NO_TRIMS ? 1 : 2;
+        }
     } else if(row==3) {
         if(busy) { if(s<=0) bta_hangup(); }
         else if(s>=0 && state!=BTA_S_SCANNING) {
@@ -180,7 +188,7 @@ edit(p,"    *c = C_HI;\n    switch (i) {",'''    *c = C_HI;
     case MI_BT_LINK: return kb_status();
 #endif''')
 edit(p,"    if (!ui.force && sig == ui.menu_sig)",'''#ifdef KITTEN_NATIVE_BT
-    if (sec==MS_BT) sig ^= kb_sig();
+    if (sec==MS_BT) { (void)kb_status(); sig ^= kb_sig(); }
 #endif
     if (!ui.force && sig == ui.menu_sig)''')
 edit(p,"                int32_t w = text_w(&FONT_S, MS_NAME[i]);",'''#ifdef KITTEN_NATIVE_BT
