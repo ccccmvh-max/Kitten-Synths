@@ -1,12 +1,13 @@
-name: Kitten V05 native A2DP - experimental
+name: Kitten V06 native A2DP - experimental
 on:
   push:
-    branches: [experimental-bt-audio-v05]
+    branches: [experimental-bt-audio-v06]
     paths:
       - '.github/workflows/kitten-native-a2dp.yml'
       - 'tools/kitten_native_a2dp.py'
       - 'tools/kitten_v04_bt.py'
       - 'tools/kitten_v05_bt.py'
+      - 'tools/kitten_v06_bt.py'
       - 'Kitten-FM1-BT-AUDIO-recorte-SAMPLE-FUENTES.zip'
   workflow_dispatch:
 permissions:
@@ -91,6 +92,7 @@ jobs:
           python3 tools/kitten_native_a2dp.py sloop optimist
           python3 tools/kitten_v04_bt.py sloop
           python3 tools/kitten_v05_bt.py sloop
+          python3 tools/kitten_v06_bt.py sloop
       - name: Toolchain and packaging SDK
         run: |
           sh sloop/tools/get_toolchain.sh
@@ -108,36 +110,36 @@ jobs:
           set -euo pipefail
           export KITTEN_ART="$PWD/splashes y logos"
           cd sloop
-          sh build.sh --release 2.8-kittenbt05 2>&1 | tee ../native-a2dp-build.log
+          sh build.sh --release 2.8-kittenbt06 2>&1 | tee ../native-a2dp-build.log
           python3 -c "from pathlib import Path; n=Path('build/felucca.bin').stat().st_size; print('FLASH: image %d B of 581564 B, free %d B' % (n,581564-n))" | tee -a ../native-a2dp-build.log
           grep -q 'bt_audio_feed' build/felucca.dis
-      - name: Retain V05 diagnostics
+      - name: Retain V06 diagnostics
         shell: bash
         run: |
           set -euo pipefail
-          sha256sum sloop/build/felucca.bin sloop/build/felucca-2.8-kittenbt05.fwsc | tee firmware-sha256.log
+          sha256sum sloop/build/felucca.bin sloop/build/felucca-2.8-kittenbt06.fwsc | tee firmware-sha256.log
       - name: Stage exact-source firmware candidate (not hardware validated)
         if: ${{ success() && hashFiles('Kitten-FM1-BT-AUDIO-recorte-SAMPLE-FUENTES.zip') != '' }}
         run: |
           set -euo pipefail
           grep -qx EXACT_DEC8 source-version.txt
           mkdir -p candidate
-          cp sloop/build/felucca-2.8-kittenbt05.fwsc candidate/Kitten-FM1-128-64-240x320-USR3-USR4-Bluetooth-V05.fwsc
+          cp sloop/build/felucca-2.8-kittenbt06.fwsc candidate/Kitten-FM1-128-64-240x320-USR3-USR4-Bluetooth-V06.fwsc
           cp sloop/LICENSE candidate/LICENSE
           cp native-a2dp-build.log regression.log factory-recorte.log firmware-sha256.log candidate/
-          printf '%s\n' 'EXPERIMENTAL V05: V04 audio unchanged. Autosave and section flash flush deferred while BT is ON or radio busy; turn Bluetooth OFF before manual SAVE, sample/preset writes, or updating. Crash screen adds STG, BT and ETM. Compiled and host regression tested; not hardware validated. Keep Dec 8 working firmware for recovery. A2DP pairing keys remain RAM-only.' > candidate/README.txt
+          printf '%s\n' 'EXPERIMENTAL V06: CPU1 stays alive; DSP work stays on CPU0 during discovery/pairing and returns to CPU1 after a stable window. Radio must have initialized at boot for dual-core scanning. No voltage or clock changes. V05 flash guards unchanged. Turn BT OFF before saving/updating; keep V05 for recovery. Hardware coexistence not validated. A2DP pairing keys remain RAM-only.' > candidate/README.txt
       - name: Upload exact-source candidate
         if: ${{ success() && hashFiles('Kitten-FM1-BT-AUDIO-recorte-SAMPLE-FUENTES.zip') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Kitten-FM1-128-64-240x320-USR3-USR4-Bluetooth-V05
+          name: Kitten-FM1-128-64-240x320-USR3-USR4-Bluetooth-V06
           path: candidate/
           if-no-files-found: error
       - name: Upload diagnostics only, no flashing
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kitten-native-a2dp-v05-diagnostics
+          name: kitten-native-a2dp-v06-diagnostics
           path: |
             native-a2dp-build.log
             source-version.txt
