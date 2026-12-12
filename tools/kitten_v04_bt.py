@@ -80,4 +80,12 @@ edit(p,"else if(bta.have_last) (void)bta_page(bta.last);","else if(bta.have_last
 edit(p,'case BTA_S_FAILED: return "FAILED";','case BTA_S_FAILED: return bta_retry_pending ? "RETRYING" : "FAILED";')
 p=src/"main.c"
 edit(p,"        (void)bta_rejoin();","        (void)bta_rejoin();\n        bta_retry_tick();")
+# UI is included before bt_audio.c in the reconstructed single translation unit.
+# Declare the retry helpers in the upstream public-to-UI header.
+p=src/"bt/bt_audio.h"
+edit(p,"static int bta_page(const uint8_t a[6]);","static int bta_page(const uint8_t a[6]);\nstatic int bta_user_page(const uint8_t a[6]);\nstatic int bta_retrying(void);")
+p=src/"bt/bt_audio.c"
+edit(p,"static uint32_t bta_retry_at;","static uint32_t bta_retry_at;\nstatic int bta_retrying(void) { return bta_retry_pending != 0; }")
+p=src/"kitten_native_bt_menu.h"
+edit(p,'return bta_retry_pending ? "RETRYING" : "FAILED";','return bta_retrying() ? "RETRYING" : "FAILED";')
 print("V04: V02 encoder restored; packet bounds; scan guard; one delayed user connection retry.")
