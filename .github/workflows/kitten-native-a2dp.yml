@@ -107,6 +107,35 @@ jobs:
           sh build.sh --release 2.8-kittenbtdev 2>&1 | tee ../native-a2dp-build.log
           python3 -c "from pathlib import Path; n=Path('build/felucca.bin').stat().st_size; print('FLASH: image %d B of 581564 B, free %d B' % (n,581564-n))" | tee -a ../native-a2dp-build.log
           grep -q 'bt_audio_feed' build/felucca.dis
+      - name: Decode V02 hardware fault addresses (diagnostics only)
+        if: success()
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee crash-v02-addresses.log
+          import re
+          from pathlib import Path
+          lines = Path("sloop/build/felucca.dis").read_text().splitlines()
+          ins = []
+          symbol = "(unknown)"
+          for i, line in enumerate(lines):
+              m = re.match(r"^\s*[0-9a-fA-F]+\s+<([^>]+)>:\s*$", line)
+              if m:
+                  symbol = m.group(1)
+              m = re.match(r"^\s*([0-9a-fA-F]+):", line)
+              if m:
+                  ins.append((int(m.group(1), 16), i, symbol))
+          for label, pc in (("PC", 0x02017D36), ("RETS", 0x02015C50)):
+              print(f"{label}: {pc:#010x}")
+              matches = [x for x in ins if x[0] <= pc]
+              if not matches:
+                  print("No mapped instruction")
+                  continue
+              addr, i, sym = max(matches, key=lambda x: x[0])
+              print(f"Nearest instruction: {addr:#010x}; symbol: {sym}; delta: {pc-addr}")
+              print("\n".join(lines[max(0, i-12):i+13]))
+          print("DBG=0x00200000 (bus-invalid flag per SLOOP fm1_guard.h).")
+          print("Rebuilt V02; confirm exact binary match before assigning the fault to a symbol.")
+          PY
       - name: Stage exact-source firmware candidate (not hardware validated)
         if: ${{ success() && hashFiles('Kitten-FM1-BT-AUDIO-recorte-SAMPLE-FUENTES.zip') != '' }}
         run: |
@@ -135,4 +164,7 @@ jobs:
             factory-baseline.log
             factory-recorte.log
             regression.log
+            crash-v02-addresses.log
+            sloop/build/felucca.dis
+            sloop/build/felucca.elf
           if-no-files-found: warn
