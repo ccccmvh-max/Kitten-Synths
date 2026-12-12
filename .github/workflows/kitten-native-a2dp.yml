@@ -1,10 +1,11 @@
-name: Kitten native A2DP integration - experimental
+name: Kitten V04 native A2DP - experimental
 on:
   push:
-    branches: [experimental-bt-audio]
+    branches: [experimental-bt-audio-v04]
     paths:
       - '.github/workflows/kitten-native-a2dp.yml'
       - 'tools/kitten_native_a2dp.py'
+      - 'tools/kitten_v04_bt.py'
       - 'Kitten-FM1-BT-AUDIO-recorte-SAMPLE-FUENTES.zip'
   workflow_dispatch:
 permissions:
@@ -87,6 +88,7 @@ jobs:
           git clone https://github.com/w0ts/optimist.git optimist
           git -C optimist checkout f7b4ce602cfda73fabdee8f9e75ca8ab19e6c744
           python3 tools/kitten_native_a2dp.py sloop optimist
+          python3 tools/kitten_v04_bt.py sloop
       - name: Toolchain and packaging SDK
         run: |
           sh sloop/tools/get_toolchain.sh
@@ -107,64 +109,40 @@ jobs:
           sh build.sh --release 2.8-kittenbtdev 2>&1 | tee ../native-a2dp-build.log
           python3 -c "from pathlib import Path; n=Path('build/felucca.bin').stat().st_size; print('FLASH: image %d B of 581564 B, free %d B' % (n,581564-n))" | tee -a ../native-a2dp-build.log
           grep -q 'bt_audio_feed' build/felucca.dis
-      - name: Decode V02 hardware fault addresses (diagnostics only)
-        if: success()
+      - name: Retain V04 diagnostics
         shell: bash
         run: |
-          python3 - <<'PY' | tee crash-v02-addresses.log
-          import re
-          from pathlib import Path
-          lines = Path("sloop/build/felucca.dis").read_text().splitlines()
-          ins = []
-          symbol = "(unknown)"
-          for i, line in enumerate(lines):
-              m = re.match(r"^\s*[0-9a-fA-F]+\s+<([^>]+)>:\s*$", line)
-              if m:
-                  symbol = m.group(1)
-              m = re.match(r"^\s*([0-9a-fA-F]+):", line)
-              if m:
-                  ins.append((int(m.group(1), 16), i, symbol))
-          for label, pc in (("PC", 0x02017D36), ("RETS", 0x02015C50)):
-              print(f"{label}: {pc:#010x}")
-              matches = [x for x in ins if x[0] <= pc]
-              if not matches:
-                  print("No mapped instruction")
-                  continue
-              addr, i, sym = max(matches, key=lambda x: x[0])
-              print(f"Nearest instruction: {addr:#010x}; symbol: {sym}; delta: {pc-addr}")
-              print("\n".join(lines[max(0, i-12):i+13]))
-          print("DBG=0x00200000 (bus-invalid flag per SLOOP fm1_guard.h).")
-          print("Rebuilt V02; confirm exact binary match before assigning the fault to a symbol.")
-          PY
+          set -euo pipefail
+          sha256sum sloop/build/felucca.bin sloop/build/felucca-2.8-kittenbtdev.fwsc | tee firmware-sha256.log
       - name: Stage exact-source firmware candidate (not hardware validated)
         if: ${{ success() && hashFiles('Kitten-FM1-BT-AUDIO-recorte-SAMPLE-FUENTES.zip') != '' }}
         run: |
           set -euo pipefail
           grep -qx EXACT_DEC8 source-version.txt
           mkdir -p candidate
-          cp sloop/build/felucca-2.8-kittenbtdev.fwsc candidate/Kitten-FM1-128-64-240x320-USR3-USR4-Bluetooth-V02.fwsc
+          cp sloop/build/felucca-2.8-kittenbtdev.fwsc candidate/Kitten-FM1-128-64-240x320-USR3-USR4-Bluetooth-V04.fwsc
           cp sloop/LICENSE candidate/LICENSE
-          cp native-a2dp-build.log regression.log factory-recorte.log candidate/
-          printf '%s\n' 'EXPERIMENTAL: compiled and host regression tested; not tested on physical FM-1. Keep Dec 8 working firmware for recovery. A2DP pairing keys are RAM-only in this candidate.' > candidate/README.txt
+          cp native-a2dp-build.log regression.log factory-recorte.log firmware-sha256.log candidate/
+          printf '%s\n' 'EXPERIMENTAL V04: V02 audio restored with bounds checks; scan requires CPU1 off; one bounded connection retry. Compiled and host regression tested; not hardware validated. Keep Dec 8 working firmware for recovery. A2DP pairing keys are RAM-only in this candidate.' > candidate/README.txt
       - name: Upload exact-source candidate
         if: ${{ success() && hashFiles('Kitten-FM1-BT-AUDIO-recorte-SAMPLE-FUENTES.zip') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Kitten-FM1-128-64-240x320-USR3-USR4-Bluetooth-V02
+          name: Kitten-FM1-128-64-240x320-USR3-USR4-Bluetooth-V04
           path: candidate/
           if-no-files-found: error
       - name: Upload diagnostics only, no flashing
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kitten-native-a2dp-diagnostics
+          name: kitten-native-a2dp-v04-diagnostics
           path: |
             native-a2dp-build.log
             source-version.txt
             factory-baseline.log
             factory-recorte.log
             regression.log
-            crash-v02-addresses.log
+            firmware-sha256.log
             sloop/build/felucca.dis
             sloop/build/felucca.elf
           if-no-files-found: warn
