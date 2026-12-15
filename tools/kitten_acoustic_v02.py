@@ -93,8 +93,12 @@ span(p,'    {                                                   /* the logo stay
 ''')
 # Keep a separate regression for project-kit mapping and sample kit list.
 write('tests/acoustic_only_test.c','''#define main hostsim_main
+#include <stddef.h>
 #include "hostsim.c"
 #undef main
+#define PROJ_HOST 1
+static uint32_t trk_def_engine(uint32_t i) { static const uint8_t e[NHEAVY]={0,1,3}; return i<NHEAVY?e[i]:0u; }
+#include "../firmware/src/project.c"
 #include <assert.h>
 int main(void)
 {
