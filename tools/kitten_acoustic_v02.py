@@ -91,6 +91,11 @@ span(p,'    {                                                   /* the logo stay
         fm1_input_note_edges();
     }
 ''')
+# The old storage regression used kit 12, now deliberately removed.
+# Exercise an available non-default kit instead, retaining all other assertions.
+p='tests/kitten_store_test.c'
+s=read(p).replace('TDRUM2->p[P_E0] = 12;', 'TDRUM2->p[P_E0] = DRUM_USR + 2u;').replace('TDRUM2->p[P_E0] == 12 &&', 'TDRUM2->p[P_E0] == DRUM_USR + 2u &&')
+write(p,s)
 # Keep a separate regression for project-kit mapping and sample kit list.
 write('tests/acoustic_only_test.c','''#define main hostsim_main
 #include <stddef.h>
