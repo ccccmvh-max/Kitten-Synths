@@ -1,0 +1,66 @@
+name: Kitten November 22 base - 128-step audit
+on:
+  push:
+    branches: [kitten-estable-128-preview-v01]
+    paths: ['.github/workflows/kitten-base-128-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-22.04
+    env:
+      FM1_IDENTITY: FM-1_969
+      KITTEN_ART: ${{ github.workspace }}/splashes y logos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pillow fonttools
+      - name: Reconstruct only the confirmed November 22 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/isod89/sloop-fm1.git sloop
+          git -C sloop checkout ec9e53721cc576816a5750220391f2d0217c01cb
+          cd sloop
+          for p in ../muug.patch ../fix-*.patch; do git apply --index "$p"; done
+          cd ..
+          python3 tools/fix26_live_sections.py sloop
+          mkdir -p audit
+          git -C sloop diff --stat HEAD > audit/source-diff-stat.txt
+          tar -czf audit/nov22-source.tar.gz -C sloop firmware tools tests web build.sh LICENSE
+          grep -nE 'NSTEP|PROJ_MAGIC|PROJ_NTRK|sizeof\(project_t\)|scene_extra|PROJ_SIZE|FL_USR|FL_DATA|FL_STORE_OK|SMP_USER|STUT|section\("\.pool"\)' sloop/firmware/src/{core.h,project.c,kitten_store.c,storage.c,eng_sample.c,fx.c,slicer.c} sloop/firmware/hal/fm1_flash.h > audit/storage-memory.txt || true
+      - name: Save exact reconstructed source and storage audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: nov22-stable-source-audit
+          path: audit/
+          if-no-files-found: error
+      - name: Target toolchain and SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd sloop
+          sh tools/get_toolchain.sh
+          for attempt in 1 2 3; do
+            if git -c http.version=HTTP/1.1 clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"; then break; fi
+            rm -rf "$HOME/fw-AC79_AIoT_SDK"
+            test "$attempt" -lt 3 || exit 1
+            sleep 3
+          done
+      - name: Measure exact baseline (diagnostics only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd sloop
+          sh build.sh --release 2.8-kitten 2>&1 | tee ../audit/baseline-build.log
+          python3 -c "from pathlib import Path; n=Path('build/felucca.bin').stat().st_size; print('FLASH: %d bytes; available: %d bytes' % (n,581564-n))" | tee -a ../audit/baseline-build.log
+      - name: Save baseline memory report, never publish installable firmware
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nov22-memory-baseline
+          path: audit/baseline-build.log
+          if-no-files-found: warn
