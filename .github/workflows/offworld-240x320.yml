@@ -1,0 +1,104 @@
+name: OFFWORLD 0.7.0 - ST7789 240x320 (2 inch)
+on:
+  push:
+    branches: [offworld-0.7.0-240x320]
+    paths: ['tools/offworld_240x320.py', 'tools/offworld_lcd_test.c', '.github/workflows/offworld-240x320.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  X0X_FONTSET: terminus
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned upstream and submodules
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v0.7.0 https://github.com/swtdr34mz-afk/OFFWORLD.git offworld
+          test "$(git -C offworld rev-parse HEAD)" = '1e587ef49d42a73771b4e9a1191af6a54410e592'
+          git -C offworld submodule update --init --recursive --depth 1
+          test "$(git -C offworld/fm1-base rev-parse HEAD)" = 'b0c384b21b095fb4f940025ce6ce7348625b4dda'
+          test "$(git -C offworld/fm1-base/bsp rev-parse HEAD)" = '7b77bfbce8e0d185461a79d164c893551492ded1'
+          (cd offworld; git submodule status --recursive)
+      - name: Adapt physical display, preserve original DSP
+        run: |
+          set -euo pipefail
+          python3 tools/offworld_240x320.py offworld
+          test -z "$(git -C offworld diff --name-only -- dsp film.c fm1.toml)"
+          cc -O2 -Wall -Wextra -Ioffworld -o offworld-lcd-test tools/offworld_lcd_test.c
+          ./offworld-lcd-test | tee lcd-test.log
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libtinfo5 libncurses5 xz-utils
+          pip install -q Pillow fonttools
+      - name: Host simulator tests (original OFFWORLD functionality)
+        run: |
+          set -euo pipefail
+          cd offworld
+          python3 fm1-base/tools/build.py . --host --release 0.7.0-240x320
+          for t in basic split glide world midi; do
+            build/host/offworld_host tests/$t.txt build/host | tee -a ../host-tests.log
+          done
+          python3 fm1-base/tests/lcd_panel_test.py | tee -a ../lcd-test.log
+      - name: JieLi toolchain
+        run: offworld/fm1-base/tools/get_toolchain.sh "$HOME/.jieli"
+      - name: Pinned AC79 SDK
+        run: |
+          set -euo pipefail
+          SDK="$HOME/.jieli/ac79-sdk"
+          TAG=AC79NN_SDK_V1.2.1_2023-12-13
+          if ! offworld/fm1-base/bsp/tools/get_sdk.sh "$SDK"; then
+            rm -rf "$SDK"
+            if git clone --depth 1 --branch "$TAG" --filter=blob:none --sparse https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$SDK" && git -C "$SDK" sparse-checkout set cpu/wl82/tools; then :; else
+              rm -rf "$SDK"
+              git clone --depth 1 --branch "$TAG" https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$SDK"
+            fi
+          fi
+          cd "$SDK"
+          echo '4e3b4c220dc96641cb5a723f41e68ce41d5261ae9434bb33fbd7f2c59976ded4  cpu/wl82/tools/uboot.boot' | sha256sum -c -
+          echo '276579954f076886a6a7694f65dc71c034a63a2c204b76749065c0ac7b010d1b  cpu/wl82/tools/cfg_tool.bin' | sha256sum -c -
+          echo '41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d  cpu/wl82/tools/cfg/eq_cfg_hw.bin' | sha256sum -c -
+      - name: Compile OFFWORLD for the FM-1
+        run: |
+          set -euo pipefail
+          export JIELI_TOOLCHAIN="$HOME/.jieli/toolchain" AC79_SDK="$HOME/.jieli/ac79-sdk"
+          cd offworld
+          python3 fm1-base/tools/build.py . --release 0.7.0-240x320 2>&1 | tee ../build.log
+          test -s build/offworld-0.7.0-240x320.fwsc
+          mkdir -p ../candidate/modified-source/fm1-base/device
+          cp build/offworld-0.7.0-240x320.fwsc ../candidate/OFFWORLD-0.7.0-ST7789-2inch-240x320.fwsc
+          cp app.c ../candidate/modified-source/app.c
+          cp fm1-base/device/lcd.c ../candidate/modified-source/fm1-base/device/lcd.c
+          cp LICENSE CREDITS.md README.md ../candidate/modified-source/
+          cp fm1-base/LICENSE ../candidate/modified-source/fm1-base/LICENSE
+          cp ../tools/offworld_240x320.py ../tools/offworld_lcd_test.c ../.github/workflows/offworld-240x320.yml ../candidate/modified-source/
+          cp ../build.log ../host-tests.log ../lcd-test.log ../candidate/
+          git rev-parse HEAD > ../candidate/modified-source/upstream-commit.txt
+          git submodule status --recursive > ../candidate/modified-source/upstream-submodules.txt
+          cd ../candidate
+          sha256sum *.fwsc > SHA256SUMS.txt
+          cat > README-240x320.txt <<'EOF'
+          OFFWORLD 0.7.0 unofficial ST7789 2-inch 240x320 display adaptation (2026-12-19).
+          Original OFFWORLD by swtdr34mz, MPL-2.0. Original DSP, scenes, parameters, storage, and USB mirroring unchanged.
+          The physical display is vertically stretched from logical 240x240 to 240x320. USB mirror retains original dimensions.
+          The firmware and the FM-1's storage are separate concerns: installing another firmware can change data. Back up Kitten projects and user samples before flashing. Hardware test on the modified panel is still required.
+          Source: https://github.com/swtdr34mz-afk/OFFWORLD at commit 1e587ef49d42a73771b4e9a1191af6a54410e592; recursively initialize submodules. Modified files and reproducible patch/test/build instructions are in modified-source. All other sources are the original upstream files.
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OFFWORLD-0.7.0-ST7789-2inch-240x320
+          path: candidate/
+          if-no-files-found: error
+      - name: Diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: offworld-240x320-diagnostics
+          path: |
+            lcd-test.log
+            host-tests.log
+            build.log
+          if-no-files-found: warn
