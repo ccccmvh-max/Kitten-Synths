@@ -1,0 +1,73 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#define UI_PAGES_HARNESS_ONLY 1
+#include "ui_pages_test.c"
+
+int main(void)
+{
+    uint32_t i,j,e,k,n,total,prev=0,expected=0,seen[NBANK]={0};
+    const uint8_t sample_set[]={0,2,3,4,5,6,7,0,0,1};
+    const char *names[]={"GRAND PNO","SOLO VIOLIN","VIOLA","ORCH STRGS","CELLO","ELECT BASS","ACOUSTIC KIT","SOFT PNO","WARM PNO","CONTRABASS"};
+    panel=PANEL_DEFAULT;
+    layers_init();
+    settings.palette=4;
+    palette_set(4);
+    host_tracks_init();
+    song.sel=0;
+    bank_resolve();
+    /* Exactly one legacy BANK entry for every preset. No silent fallback. */
+    for (i=0;i<NBANK;i++) {
+        if(bank_pi[i]==0xff) {printf("Unresolved BANK[%u] %s engine %u\n",i,BANK[i].name,BANK[i].e);return 1;}
+    }
+    for(e=0;e<NENGINES;e++) for(k=0;k<ENGINES[e]->npresets;k++) {
+        n=0;
+        for(i=0;i<NBANK;i++) n += BANK[i].e==e && bank_pi[i]==k;
+        if(n!=1) {printf("BANK coverage %s engine %u hits %u\n",ENGINES[e]->presets[k].name,e,n);return 1;}
+        expected++;
+    }
+    assert(expected==NBANK && browse_count()==NBANK);
+    /* Every factory sound in the exact requested visual order (native preset index per engine). */
+    n=0;
+    for(j=0;j<NENGINES;j++) for(i=0;i<ENGINES[BROWSE_ENGINES[j]]->npresets;i++) {
+        e=preset_at(n,&k);
+        assert(e==BROWSE_ENGINES[j] && k==i);
+        assert(!strcmp(preset_kind(n),ENGINES[e]->name));
+        assert(!seen[browse_legacy(n)]++);
+        assert(browse_rank(browse_legacy(n))==n);
+        n++;
+    }
+    assert(n==NBANK);
+    /* Selecting each actual sample via the same action as the hardware encoder. */
+    for(i=0;i<10;i++) {
+        for(j=0;j<NBANK;j++) if(preset_at(j,&k)==ENGI_SAMPLE && k==i) break;
+        assert(j<NBANK);
+        preset_go(j);
+        assert(TSEL->eng_req==ENGI_SAMPLE && TSEL->preset==i && TSEL->p[P_E0]==sample_set[i]);
+        assert(!strcmp(factory_sound_name(TSEL),names[i]));
+        assert(preset_pos(&total)==j && total==NBANK+up_count());
+        printf("SAMPLE %s -> set %u PASS\n",names[i],sample_set[i]);
+    }
+    apply_preset(0); TSEL->p[P_E0]=3;  /* manually changing GRAND PNO to VIOLA in EDIT */
+    assert(TSEL->preset==0 && !strcmp(factory_sound_name(TSEL),"VIOLA"));
+    {char b[13];trk_short_name(0,b);assert(!strcmp(b,"VIOLA"));}
+    TSEL->p[P_E0]=SMP_NSETS; assert(!strcmp(factory_sound_name(TSEL),"USR1"));
+    /* Factory favourite is persisted by legacy ID, not display position; PC uses that ID as before. */
+    for(i=0;i<NBANK;i++) if(BANK[i].e==ENGI_SAMPLE && bank_pi[i]==2) break;
+    assert(i<NBANK);fav[0]=i;
+    e=preset_at(0,&k);assert(e==ENGI_SAMPLE && k==2 && !strcmp(preset_kind(0),"FAV"));
+    preset_go(0);assert(TSEL->p[P_E0]==3 && fav_key()==i && preset_pos(&total)==0);
+    {side_rec_t rec;side_fill(&rec);fav[0]=FAV_NONE;side_take(&rec);assert(fav[0]==i);}
+    assert(preset_go_to(&trk[1],i)==0 && trk[1].eng_req==ENGI_SAMPLE && trk[1].preset==2);
+    fav[0]=FAV_NONE;fav_at=-1;
+    /* Track 4/LITE skips incompatible engines: no stuck preset scrolling. */
+    song.sel=NHEAVY;
+    n=browse_count(); assert(n>0 && n<NBANK);
+    for(i=0;i<n;i++){e=preset_at(i,&k);assert(eng_allowed(NHEAVY,e));}
+    set_engine(ENGI_DIGITAL);browse_engine(1);assert(TSEL->eng_req==ENGI_SAMPLE);
+    browse_engine(-1);assert(TSEL->eng_req==ENGI_DIGITAL);
+    song.sel=0;set_engine(ENGI_DIGITAL);browse_engine(1);assert(TSEL->eng_req==ENGI_MUUG);
+    browse_engine(1);assert(TSEL->eng_req==ENGI_SAMPLE);
+    /* Draw the actual preset panel using the host framebuffer; no clipped writes. */
+    cv_begin(240, H_GRAPH, C_BLACK); graph_browse();
+    printf("V04 preset bank: %u factory sounds, %u engines; labels, order, legacy favourites, MIDI and LITE PASS\n",expected,NENGINES);
+    return 0;
+}
