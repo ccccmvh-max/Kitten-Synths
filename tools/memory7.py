@@ -111,3 +111,25 @@ edit('../../tests/project_test.c','    proj_capture(&q);\n    host_tracks_init()
 edit('../../tests/project_test.c','    ok = q.drdly == 77','''    if(trk[0].p[P_ATK]!=37 || trk[0].p[P_REV]!=71)return 1;
     puts("V07 saved project sound recall PASS");
     ok = q.drdly == 77''')
+
+# Only the alphabetical view reverses columns; USER rows show their engine too.
+edit('ui.c','static int up_used(uint32_t k);','static uint32_t az_user_engine(uint32_t k);\nstatic int up_used(uint32_t k);')
+edit('upreset.c','static void session_user_base(','''static uint32_t az_user_engine(uint32_t k){return up_used(k)?up_rec(k)->engine%NENGINES:0;}
+static void session_user_base(''')
+edit('../../tests/ui_pages_test.c','static void session_user_base(','''static uint32_t az_user_engine(uint32_t k){return k%NENGINES;}
+static void session_user_base(''')
+edit('ui_draw.c','''        cv_text(14, y, &FONT_S, tag, sel ? C_GRAY : C_DIM);
+        cv_text(100, y, &FONT_S, nm, sel ? C_WHITE : C_GRAY);''','''        if(az_active()){
+            uint32_t eng=e==NENGINES?az_user_engine(k):e;
+            cv_text(14,y,&FONT_S,nm,sel?C_WHITE:C_GRAY);
+            cv_text(142,y,&FONT_S,ENGINES[eng]->name,sel?C_GRAY:C_DIM);
+        } else {
+            cv_text(14, y, &FONT_S, tag, sel ? C_GRAY : C_DIM);
+            cv_text(100, y, &FONT_S, nm, sel ? C_WHITE : C_GRAY);
+        }''')
+
+p=src/'ui.c'
+s=p.read_text().replace('fav_list(uint32_t *b)','fav_list(uint16_t *b)')
+s=s.replace('uint32_t b[FAV_N], nf','uint16_t b[FAV_N]; uint32_t nf').replace('uint32_t b[FAV_N];','uint16_t b[FAV_N];')
+s=s.replace(', b[FAV_N];','; uint16_t b[FAV_N];').replace(',b[FAV_N],nf=', '; uint16_t b[FAV_N]; uint32_t nf=')
+p.write_text(s)

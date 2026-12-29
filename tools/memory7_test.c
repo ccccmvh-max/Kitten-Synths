@@ -116,6 +116,8 @@ int main(void)
     preset_go(0);assert(TSEL->p[P_ATK]==v);
     browse_engine(-1);assert(az_active());
     preset_pos(&total);assert(total==NBANK+up_count());
+    cv_begin(240,H_GRAPH,C_BLACK);graph_browse();
+    for(i=0;i<total;i++)if(az_order[i]>=NBANK){assert(az_user_engine(az_order[i]-NBANK)<NENGINES);}
     for(i=1;i<total;i++)assert(!az_less(az_order[i],az_order[i-1]));
     for(i=0;i<total;i++)if(az_order[i]==browse_legacy(0))break;
     assert(i<total);preset_go(i);assert(TSEL->p[P_ATK]==v);
