@@ -1,0 +1,409 @@
+[
+  {
+    "name": "PIANO",
+    "kind": "piano",
+    "rate": 22050,
+    "rootShift": 0,
+    "groups": [
+      [
+        {
+          "repo": "sgossner/VCSL",
+          "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+          "path": "Chordophones/Zithers/Grand Piano, Kawai/Sustains/GPiano_sus_C1_v3_rr1_Player.wav",
+          "sha": "70beefba61b67f83a78d3850abb0c8279a549a40",
+          "nominal": 36,
+          "target": 36,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VCSL",
+          "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+          "path": "Chordophones/Zithers/Grand Piano, Kawai/Sustains/GPiano_sus_F#1_v3_rr1_Player.wav",
+          "sha": "8312c7a2d28fd83278b51e6b85fde52a878a8cdb",
+          "nominal": 42,
+          "target": 42,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VCSL",
+          "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+          "path": "Chordophones/Zithers/Grand Piano, Kawai/Sustains/GPiano_sus_D2_v3_rr1_Player.wav",
+          "sha": "bb0c34a0fcc11f017a2381201d497dc9f05a50a8",
+          "nominal": 50,
+          "target": 50,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VCSL",
+          "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+          "path": "Chordophones/Zithers/Grand Piano, Kawai/Sustains/GPiano_sus_G#2_v3_rr1_Player.wav",
+          "sha": "2ba2fd2fa75a08a4d4e37d0139b498b59a9f9f28",
+          "nominal": 56,
+          "target": 56,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VCSL",
+          "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+          "path": "Chordophones/Zithers/Grand Piano, Kawai/Sustains/GPiano_sus_D3_v3_rr1_Player.wav",
+          "sha": "cd962c42b6ab054589d7f5d69b1d345a1729f026",
+          "nominal": 62,
+          "target": 62,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VCSL",
+          "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+          "path": "Chordophones/Zithers/Grand Piano, Kawai/Sustains/GPiano_sus_G#3_v3_rr1_Player.wav",
+          "sha": "6c6dc31a0ca8184779319874abaecdbab2e15d9f",
+          "nominal": 68,
+          "target": 68,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VCSL",
+          "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+          "path": "Chordophones/Zithers/Grand Piano, Kawai/Sustains/GPiano_sus_E4_v3_rr1_Player.wav",
+          "sha": "d77f5692461d875fdbfd018c6bb31efbf208d845",
+          "nominal": 76,
+          "target": 76,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VCSL",
+          "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+          "path": "Chordophones/Zithers/Grand Piano, Kawai/Sustains/GPiano_sus_C5_v3_rr1_Player.wav",
+          "sha": "b2c2002492e4bf9e2d58f6107a38b4ee1905b902",
+          "nominal": 84,
+          "target": 84,
+          "weight": 1
+        }
+      ]
+    ]
+  },
+  {
+    "name": "BASS",
+    "kind": "oneshot",
+    "rate": 16000,
+    "rootShift": 24,
+    "groups": [
+      [
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E0_v3_rr1.wav",
+          "sha": "3258f6728cacc74c5ad6addadaa8a61cbb9d57cd",
+          "nominal": 28,
+          "target": 28,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr1.wav",
+          "sha": "623693ad1479a3e1da230fe62b8d012406412d86",
+          "nominal": 38,
+          "target": 38,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C#2_v1_rr1.wav",
+          "sha": "16b7ca596182a49fe693b81ed925df8d2fc1be59",
+          "nominal": 49,
+          "target": 49,
+          "weight": 1
+        }
+      ]
+    ]
+  },
+  {
+    "name": "VIOLIN",
+    "kind": "sus",
+    "rate": 22050,
+    "rootShift": 0,
+    "groups": [
+      [
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G3_p.wav",
+          "sha": "bc5f7d33610abbc3000f432562f36063f1d3d725",
+          "nominal": 55,
+          "target": 55,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E4_p.wav",
+          "sha": "99279ebc21258ab48aae6eb63d1eb7538f28d306",
+          "nominal": 64,
+          "target": 64,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C5_p.wav",
+          "sha": "71f0671d77cf8b79ce1a18ba20d9661e24f086fc",
+          "nominal": 72,
+          "target": 72,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G5_p.wav",
+          "sha": "a0ac97ce56dcbfb7b622abd2aa3c61678053f791",
+          "nominal": 79,
+          "target": 79,
+          "weight": 1
+        }
+      ]
+    ]
+  },
+  {
+    "name": "VIOLA",
+    "kind": "sus",
+    "rate": 20000,
+    "rootShift": 0,
+    "groups": [
+      [
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_C2_v1_1.wav",
+          "sha": "b1cfb66c1ab03bdb9adac7e347b427bc61524b94",
+          "nominal": 48,
+          "target": 48,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_D3_v1_1.wav",
+          "sha": "9a3a65b93d871964a666d6a86deec4d29425d828",
+          "nominal": 62,
+          "target": 62,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_C4_v1_1.wav",
+          "sha": "a88aa6006bbc4ad1b25e4f08eb2d8ac974a7097f",
+          "nominal": 72,
+          "target": 72,
+          "weight": 1
+        }
+      ]
+    ]
+  },
+  {
+    "name": "STRGS",
+    "kind": "sus",
+    "rate": 20000,
+    "rootShift": 0,
+    "groups": [
+      [
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Violin Section/susVib/VlnEns_susVib_G2_v1.wav",
+          "sha": "e2de84e8b912dbfb8df3efe7b8ee241e2bcfa027",
+          "nominal": 55,
+          "target": 55,
+          "weight": 0.55
+        },
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_G2_v1_1.wav",
+          "sha": "7c6dbafbe1f5de539b5861515f1bf39987e354cb",
+          "nominal": 55,
+          "target": 55,
+          "weight": 0.56
+        },
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Cello Section/susvib/susvib_G1_v1_1.wav",
+          "sha": "42a2731d11a4749c3026f0618e21a8c9370c2024",
+          "nominal": 43,
+          "target": 43,
+          "weight": 0.34
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Violin Section/susVib/VlnEns_susVib_F#3_v1.wav",
+          "sha": "996ca7e6b1d9541d2f2fd7f53ba88294693893e7",
+          "nominal": 66,
+          "target": 66,
+          "weight": 0.55
+        },
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_F3_v1_1.wav",
+          "sha": "f9e0fa27802046cf9ed1e6b5625b6a815b3c09e8",
+          "nominal": 65,
+          "target": 66,
+          "weight": 0.56
+        },
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Cello Section/susvib/susvib_F2_v1_1.wav",
+          "sha": "78f52c49ddc8a357657d92b05cd89f15beb6c717",
+          "nominal": 53,
+          "target": 54,
+          "weight": 0.34
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Violin Section/susVib/VlnEns_susVib_C4_v1.wav",
+          "sha": "6d81fcafba04ca992a8b85665a56e60337929ce0",
+          "nominal": 72,
+          "target": 72,
+          "weight": 0.55
+        },
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_C4_v1_1.wav",
+          "sha": "a88aa6006bbc4ad1b25e4f08eb2d8ac974a7097f",
+          "nominal": 72,
+          "target": 72,
+          "weight": 0.56
+        },
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Cello Section/susvib/susvib_C3_v1_1.wav",
+          "sha": "73ccb5dc2cc2a07926a1c41aa3c5621b19f420bf",
+          "nominal": 60,
+          "target": 60,
+          "weight": 0.34
+        }
+      ]
+    ]
+  },
+  {
+    "name": "CELLO",
+    "kind": "sus",
+    "rate": 18000,
+    "rootShift": 0,
+    "groups": [
+      [
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Cello Section/susvib/susvib_C1_v1_1.wav",
+          "sha": "ff87d1ae488d87189f33a0d18550d3bcde012f3d",
+          "nominal": 36,
+          "target": 36,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Cello Section/susvib/susvib_D2_v1_1.wav",
+          "sha": "8076f809d4f6a8057f3835e12d22751a25e39252",
+          "nominal": 50,
+          "target": 50,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "sgossner/VSCO-2-CE",
+          "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+          "path": "Strings/Cello Section/susvib/susvib_E3_v1_1.wav",
+          "sha": "63f4d6df3a25fb95f417b5d45b5f8bf6a11107bf",
+          "nominal": 64,
+          "target": 64,
+          "weight": 1
+        }
+      ]
+    ]
+  },
+  {
+    "name": "EBASS",
+    "kind": "oneshot",
+    "rate": 16000,
+    "rootShift": 24,
+    "groups": [
+      [
+        {
+          "repo": "freepats/electric-bass-YR",
+          "ref": "8dcb7ea9116f417273ef8c030d15e7b3aa654301",
+          "path": "samples/finger/E.flac",
+          "sha": "403b9e1b056df241e51d62939173a9efea0565cc",
+          "nominal": 28,
+          "target": 28,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "freepats/electric-bass-YR",
+          "ref": "8dcb7ea9116f417273ef8c030d15e7b3aa654301",
+          "path": "samples/finger/A.flac",
+          "sha": "ad16fc39c70a45768d7d9d09686be35fb7b0a913",
+          "nominal": 33,
+          "target": 33,
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "repo": "freepats/electric-bass-YR",
+          "ref": "8dcb7ea9116f417273ef8c030d15e7b3aa654301",
+          "path": "samples/finger/D#.flac",
+          "sha": "e7f92a0eeccd6cb98310ec2d1ae29dced502d011",
+          "nominal": 39,
+          "target": 39,
+          "weight": 1
+        }
+      ]
+    ]
+  }
+]
