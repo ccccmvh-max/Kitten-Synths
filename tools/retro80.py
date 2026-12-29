@@ -14,7 +14,11 @@ j=s.index('\n};',i)
 ocean,=[l for l in s[i:j].splitlines() if '{"OCEAN"' in l]
 f.write_text(s[:i]+'\n'+ocean+s[j:])
 # Keep original OCEAN gain after moving it from local slot 4 to 0.
-edit('engines.c','return e < PT_ENGINES && pi < PT_MAX ?', 'if (e == ENGI_NOISE) pi = 4;\n    return e < PT_ENGINES && pi < PT_MAX ?')
+f=src/'engines.c'
+s=f.read_text()
+s,n=re.subn(r'(\bpreset_trim\s*\(\s*uint32_t\s+(\w+)\s*,\s*uint32_t\s+(\w+)\s*\)\s*\{)',lambda m:m[1]+'\n    if ('+m[2]+' == ENGI_NOISE) '+m[3]+' = 4;',s)
+if n==1: f.write_text(s)
+else: edit('ui.c','preset_trim(t->eng_req % NENGINES, pi)', 'preset_trim(t->eng_req % NENGINES, t->eng_req == ENGI_NOISE ? 4u : pi)')
 repl=[]
 for eng,kind,patches in [
 (0,'ANALOG',[
