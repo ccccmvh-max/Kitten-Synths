@@ -61,7 +61,7 @@ static void ad_go(int all){
  if(song.playing || transport_req || rec_wait || ft_on){ad_arm=0;ui_message("STOP FIRST");return;}
  if(all){
    for(i=0;i<4;i++)if(project_used(i)){ad_arm=0;ui_message("ABCD IN USE");return;}
-   if(!ad_arm){ad_arm=1;ui.force=1;return;}
+   if(!ad_arm){ui.msg_t=0;ad_arm=1;ui.force=1;return;}
  }
  ad_arm=0;
  undo_mark(TDS,(undo_sess+=4u)|3u);
@@ -98,6 +98,6 @@ static void ad_draw(void){
  cv_blit(0,84);
  cv_begin(240,56,C_BLACK);
  cv_text(8,5,&FONT_S,"OCT+  GENERATE",C_WHITE);
- cv_text(8,29,&FONT_S,ad_arm?"OCT-  CONFIRM ABCD":"OCT-  AUTO SONG",TE_DRUM);
+ cv_text(8,29,&FONT_S,ui.msg_t>1?ui.msg:ad_arm?"OCT-  CONFIRM ABCD":"OCT-  AUTO SONG",TE_DRUM);
  cv_blit(0,184);
 }
