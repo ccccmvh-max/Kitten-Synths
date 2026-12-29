@@ -63,3 +63,51 @@ edit('project.c','    kd_apply(KS_N - 1u, q);','    kd_apply(KS_N - 1u, q);\n   
 edit('splash.c','"V06 RETRO 80"','"V07 RETRO 80"')
 edit('splash.c','"2 DRUM TRACKS"','"2 DRUM TRACKS / 60 FAV"')
 edit('splash.c','"SAMPLES / PREVIEW"','"SAMPLES / PREVIEW / EDIT RAM"')
+
+p=src/'ui.c'
+s=p.read_text()
+a=s.index('UI_SMALL static uint32_t preset_pos(')
+s=s[:a]+Path(__file__).with_name('memory7_az.h').read_text()+'\n'+s[a:]
+s=sub(s,'    *total = browse_count() + up_count() + nf;', '''    if(az_active()){
+        az_build();*total=az_count;
+        for(uint32_t i=0;i<az_count;i++)if(az_order[i]==cur)return i;
+        return 0;
+    }
+    *total = browse_count() + up_count() + nf;''')
+for fn,code in [('preset_at','return base_at(az_order[n%az_count],k);'),('preset_kind','return base_kind(az_order[n%az_count]);')]:
+    a=s.index('{',s.index('static '+('uint32_t ' if fn=='preset_at' else 'const char *')+fn+'('))+1
+    s=s[:a]+'\n    if(az_active()){az_build();'+code+'}'+s[a:]
+s=sub(s,'fav_at = (int8_t)(n < fav_list(b)', 'fav_at = (int8_t)(!az_active() && n < fav_list(b)')
+s=sub(s,'if (fav_at < 0 || cur != (uint32_t)fav_at)', 'if (az_active() || fav_at < 0 || cur != (uint32_t)fav_at)')
+a=s.index('UI_SMALL static void browse_engine(')
+b=s.index('\n}',a)+2
+s=s[:a]+'''UI_SMALL static void browse_engine(int32_t steps)
+{
+    uint32_t tr=trk_index(TSEL),i,n,total,cur=preset_pos(&total),b[FAV_N],nf=fav_list(b);
+    if(tr>=NPART)return;
+    if(az_active())i=NENGINES;
+    else if(cur<nf)i=NENGINES+1u;
+    else for(i=0;i<NENGINES && BROWSE_ENGINES[i]!=TSEL->eng_req;i++) {}
+    for(n=0;n<NENGINES+2u;n++){
+        i=(i+(steps>0?1u:NENGINES+1u))%(NENGINES+2u);
+        if(i==NENGINES+1u && !nf)continue;
+        if(i<NENGINES && !eng_allowed(tr,BROWSE_ENGINES[i]))continue;
+        if(!session_leave(TSEL))return;
+        az_on[tr]=(i==NENGINES);fav_at=-1;
+        if(i>=NENGINES){
+            preset_go(0);ui_message(i==NENGINES?"A-Z":"FAVORITOS");return;
+        }
+        select_engine(BROWSE_ENGINES[i]);session_enter(TSEL);return;
+    }
+}'''+s[b:]
+p.write_text(s)
+edit('ui_draw.c','fav_window(cur) ? "FAV" : ENGINES','az_active() ? "A-Z" : fav_window(cur) ? "FAV" : ENGINES')
+edit('splash.c','"SAMPLES / PREVIEW / EDIT RAM"','"SAMPLES / PREVIEW / A-Z"')
+edit('../..'+'/tests/ui_pages_test.c','static int up_used(uint32_t k) { return k < 2; }','''static void session_user_base(uint32_t k,int16_t *p){(void)k;memset(p,0,sizeof(int16_t)*P_COUNT);}
+static int up_used(uint32_t k) { return k < 2; }''')
+edit('../../tests/project_test.c','    proj_capture(&q);\n    host_tracks_init();','''    trk[0].p[P_ATK]=37;trk[0].p[P_REV]=71;
+    proj_capture(&q);
+    host_tracks_init();''')
+edit('../../tests/project_test.c','    ok = q.drdly == 77','''    if(trk[0].p[P_ATK]!=37 || trk[0].p[P_REV]!=71)return 1;
+    puts("V07 saved project sound recall PASS");
+    ok = q.drdly == 77''')

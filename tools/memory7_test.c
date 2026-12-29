@@ -114,10 +114,14 @@ int main(void)
     preset_go(2);preset_go(0);assert(TSEL->p[P_ATK]==v+2);
     song.sel=0;for(i=1;i<NBANK;i++)preset_go(i);
     preset_go(0);assert(TSEL->p[P_ATK]==v);
-    static project_t saved7;proj_capture(&saved7);assert(proj_ok(&saved7));
+    browse_engine(-1);assert(az_active());
+    preset_pos(&total);assert(total==NBANK+up_count());
+    for(i=1;i<total;i++)assert(!az_less(az_order[i],az_order[i-1]));
+    for(i=0;i<total;i++)if(az_order[i]==browse_legacy(0))break;
+    assert(i<total);preset_go(i);assert(TSEL->p[P_ATK]==v);
+    fav_toggle(1);browse_engine(1);assert(!az_active() && fav_at==0 && TSEL->p[P_ATK]==v);
+    browse_engine(1);assert(!az_active() && TSEL->eng_req==0);
     session_boot_reset();assert(TSEL->p[P_ATK]==orig && !edits_used);
-    proj_apply(&saved7,1);song.sel=0;assert(TSEL->p[P_ATK]==v && TSEL->p[P_REV]==71);
-    preset_go(1);preset_go(0);assert(TSEL->p[P_ATK]==v);
-    printf("V07 60 FAV, migration, independent tracks, full browse, reboot and project recall PASS (%u bytes)\n",edits_used);
+    printf("V07 60 FAV, migration, independent tracks, full browse, A-Z, FAV and reboot PASS\n");
     return 0;
 }
