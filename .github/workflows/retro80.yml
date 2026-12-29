@@ -44,6 +44,18 @@ jobs:
           python3 tools/kitten_presets_v04.py sloop
           python3 tools/fav30.py sloop
           python3 tools/retro80.py sloop
+          python3 - <<'PY'
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          from pathlib import Path
+          p = Path("sloop/firmware/src/splash.c")
+          old = p.read_bytes()
+          stamp = datetime.now(ZoneInfo("Atlantic/Canary")).strftime("%d-%m-%Y")
+          assert old.count(b'19-12-2026') == 1
+          p.write_bytes(old.replace(b'19-12-2026', stamp.encode('ascii')))
+          assert p.read_bytes().replace(stamp.encode('ascii'), b'19-12-2026') == old
+          print("Splash date:", stamp)
+          PY
           cp tools/retro80_test.c sloop/tests/kitten_presets_v04_test.c
       - name: Test patterns, previews, storage and audio
         shell: bash
@@ -81,7 +93,7 @@ jobs:
           python3 -c "from pathlib import Path; n=Path('build/felucca.bin').stat().st_size; print('FLASH: %d bytes; free %d bytes' % (n,581564-n)); assert n<=581564"
           test -s "build/felucca-$VERSION.fwsc"
           mkdir -p ../candidate
-          cp "build/felucca-$VERSION.fwsc" ../candidate/Kitten-FM1-128-240x320-Retro80-V06.fwsc
+          cp "build/felucca-$VERSION.fwsc" ../candidate/Kitten-FM1-128-240x320-Retro80-V06-Fecha.fwsc
           cp web/editor.html ../candidate/Kitten-FM1-Editor-Windows-V04-Presets.html
           cp build/v03-sample-audit.json assets/samples-cc0/V03_CREDITS.txt ../sample-audit.log ../candidate/
           cp LICENSE ../build.log ../regression.log ../candidate/
@@ -90,7 +102,7 @@ jobs:
           printf '%s\n' 'V06. Only OCEAN remains in NOISE. Ten former noise program slots now trigger synth patches. PRESETS: K2 left from ANALOG enters FAV when populated. K1 loops. K4 right adds, left removes. V04 reads first 16 only. Back up before flashing. Hardware and listening tests pending. No Bluetooth.' > README.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Kitten-FM1-128-240x320-Retro80-V06
+          name: Kitten-FM1-128-240x320-Retro80-V06-Fecha
           path: candidate/
           if-no-files-found: error
       - name: Diagnostics
