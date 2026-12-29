@@ -124,6 +124,11 @@ int main(void)
     fav_toggle(1);browse_engine(1);assert(!az_active() && fav_at==0 && TSEL->p[P_ATK]==v);
     browse_engine(1);assert(!az_active() && TSEL->eng_req==0);
     session_boot_reset();assert(TSEL->p[P_ATK]==orig && !edits_used);
+    {uint32_t prev=TSEL->preset;
+     edits_used=sizeof edits;memset(edits,0,sizeof edits);TSEL->p[P_ATK]=v;
+
+     for(i=0;i<sizeof edits;i+=4)edits[i+1]=12;
+     preset_go(1);assert(TSEL->preset==prev && TSEL->p[P_ATK]==v);edits_used=0;}
     printf("V07 60 FAV, migration, independent tracks, full browse, A-Z, FAV and reboot PASS\n");
     return 0;
 }

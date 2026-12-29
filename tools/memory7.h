@@ -1,7 +1,7 @@
 /* Main loop only. Store differences from the original in volatile memory.
  * Header: two-byte track + bank ID, number of changes, OWN flag.
  * A change is one parameter index and its complete signed 16-bit value. */
-static uint8_t edits[7600] __attribute__((section(".pool"),aligned(4)));
+static uint8_t edits[5120] __attribute__((section(".lowram"),aligned(4)));
 static uint32_t edits_used;
 static int16_t ed_base[P_COUNT], ed_now[P_COUNT];
 static void session_user_base(uint32_t k,int16_t *p);
