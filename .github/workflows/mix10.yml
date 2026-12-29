@@ -1,0 +1,39 @@
+name: Kitten V10 Mixer
+on:
+  push:
+    branches: [kitten-128-mixer-v10]
+    paths: ['tools/mix10*', '.github/workflows/mix10.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    env:
+      FM1_IDENTITY: FM-1_969
+      KITTEN_ART: ${{ github.workspace }}/splashes y logos
+      VERSION: 2.8-kitten128auto09
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pillow fonttools 'numpy<2' scipy soundfile
+      - name: Reconstruct confirmed November 22 source and apply only new changes
+        run: |
+          set -euo pipefail
+          git clone https://github.com/isod89/sloop-fm1.git sloop
+          git -C sloop checkout ec9e53721cc576816a5750220391f2d0217c01cb
+          (cd sloop; for p in ../muug.patch ../fix-*.patch; do git apply --index "$p"; done)
+          python3 tools/fix26_live_sections.py sloop
+          python3 tools/kitten_128_preview.py sloop
+          python3 tools/kitten_acoustic_v02.py sloop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layout
+          path: |
+            sloop/firmware/src/*.c
+            sloop/firmware/src/*.h
+            sloop/tests/*test.c
