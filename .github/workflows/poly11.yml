@@ -2,7 +2,6 @@ name: Kitten V11 Poly
 on:
   push:
     branches: [kitten-128-poly-v11]
-    paths: ['tools/mix10*', '.github/workflows/poly11.yml']
   workflow_dispatch:
 permissions:
   contents: read
