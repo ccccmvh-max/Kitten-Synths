@@ -36,3 +36,4 @@ jobs:
           grep -nE 'drum_page|drum_screen|TDS' ui_studio.c
           grep -nE 'drum_page|on_drum_page' ui_input.c
           head -90 project.c
+          grep -nE "sec_|proj_" kitten_store.c
