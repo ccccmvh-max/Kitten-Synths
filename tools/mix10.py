@@ -100,3 +100,28 @@ rep('../../tests/drum2_test.c','    return fails != 0;', '''    for(int test=0;t
         check("MIX10 mute / left / right / other pad / track 5",test==0?!le&&!re&&!we:test==1?le&&!re&&we:test==2?re>le*20&&we:le&&le==re&&!we);
     }
     return fails != 0;''')
+rep('ui_input.c','    memset(drum_sts[1].dec, 0, sizeof drum_sts[1].dec);','''    memset(drum_sts[1].dec, 0, sizeof drum_sts[1].dec);
+    memset(m6,0,sizeof m6);''')
+for fn in ['uint32_t ad_rand','void ad_make','void ad_go','void ad_draw']:
+ rep(u,'static '+fn+'(', 'UI_SMALL static '+fn+'(')
+rep('../../tests/acoustic_only_test.c','    assert(TDRUM2->p[P_E0]==5);','''    assert(TDRUM2->p[P_E0]==5);
+    for(unsigned i=0;i<48;i++){
+        assert(TP[i].min>=-256 && TP[i].max<=255);
+        TDRUM2->p[i]=TP[i].max;
+        ((uint8_t*)m6)[i]=(i%3==2)?127:100;
+    }
+    proj_trk_capture(&q,TRK_DRUM2);
+    memset(m6,0,sizeof m6);
+    proj_apply_trk(&p,TRK_DRUM2,&q);
+    for(unsigned i=0;i<48;i++){
+        assert(TDRUM2->p[i]==TP[i].max);
+        assert(((uint8_t*)m6)[i]==((i%3==2)?127:100));
+        q.p[i]=TP[i].min;
+    }
+    q.engine=0;
+    proj_apply_trk(&p,TRK_DRUM2,&q);
+    for(unsigned i=0;i<48;i++){
+        assert(!((uint8_t*)m6)[i]);
+        assert(TDRUM2->p[i]==TP[i].min);
+    }
+    puts("MIX10 control limits and V09 reset PASS");''')
