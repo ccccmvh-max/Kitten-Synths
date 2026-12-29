@@ -1,0 +1,38 @@
+name: Kitten V09 layout
+on:
+  push:
+    branches: [kitten-128-autodrum-v09]
+    paths: ['tools/acoustic8*', '.github/workflows/auto9.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    env:
+      FM1_IDENTITY: FM-1_969
+      KITTEN_ART: ${{ github.workspace }}/splashes y logos
+      VERSION: 2.8-kitten128fav08
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pillow fonttools 'numpy<2' scipy soundfile
+      - name: Reconstruct confirmed November 22 source and apply only new changes
+        run: |
+          set -euo pipefail
+          git clone https://github.com/isod89/sloop-fm1.git sloop
+          git -C sloop checkout ec9e53721cc576816a5750220391f2d0217c01cb
+          (cd sloop; for p in ../muug.patch ../fix-*.patch; do git apply --index "$p"; done)
+          python3 tools/fix26_live_sections.py sloop
+          python3 tools/kitten_128_preview.py sloop
+          python3 tools/kitten_acoustic_v02.py sloop
+          cd sloop/firmware/src
+          grep -nE 'LANE_NOTE|LV_GHOST|LV_NORM|LV_ACC' *.c *.h | head -55 || true
+          grep -nE 'proj_slot|sec_dirty|sec_store|sec_capture|sec_save|proj_capture|ks_capture|sec_live|proj_valid' *.c
+          grep -nE 'drum_page|drum_screen|TDS' ui_studio.c
+          grep -nE 'drum_page|on_drum_page' ui_input.c
+          head -90 project.c
