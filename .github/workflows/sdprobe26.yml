@@ -1,0 +1,330 @@
+name: Kitten V26 SD complete project
+on:
+  push:
+    branches: [kitten-128-sd-v26-song]
+    paths: ['tools/sdprobe19*', '.github/workflows/sdprobe26.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    env:
+      FM1_IDENTITY: FM-1_969
+      KITTEN_ART: ${{ github.workspace }}/splashes y logos
+      VERSION: 2.8-kitten128sd26
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pillow fonttools 'numpy<2' scipy soundfile
+      - name: Reconstruct confirmed November 22 source and apply only new changes
+        run: |
+          set -euo pipefail
+          git clone https://github.com/isod89/sloop-fm1.git sloop
+          git -C sloop checkout ec9e53721cc576816a5750220391f2d0217c01cb
+          (cd sloop; for p in ../muug.patch ../fix-*.patch; do git apply --index "$p"; done)
+          python3 tools/fix26_live_sections.py sloop
+          python3 tools/kitten_128_preview.py sloop
+          python3 tools/kitten_acoustic_v02.py sloop
+      - name: Measure V02 and build verified recorded instrument bank
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p sloop/build/gen
+          (cd sloop; python3 tools/gen_samples.py build/gen/v02-original.h)
+          python3 tools/acoustic8.py prepare sloop sloop/build/gen/v02-original.h
+          (cd sloop; python3 tools/gen_samples.py build/gen/felucca_samples.h)
+          python3 tools/acoustic8.py verify sloop sloop/build/gen/v02-original.h sloop/build/gen/felucca_samples.h | tee sample-audit.log
+      - name: Correct presets and group browsers without changing sample or preset IDs
+        run: |
+          python3 tools/kitten_presets_v04.py sloop
+          python3 tools/fav30.py sloop
+          python3 tools/retro80.py sloop
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('sloop/firmware/src/ui.c')
+          s=p.read_text()
+          i=s.index('    fm6_track_loaded(t);',s.index('static void apply_preset_to('))
+          p.write_text(s[:i]+'    t->p[P_VOICE] = V_POLY;\n'+s[i:])
+          PY
+          python3 tools/memory7.py sloop
+          python3 tools/acoustic8_labels.py sloop
+          python3 tools/auto9.py
+          python3 tools/mix10.py
+          python3 - <<'PY'
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          from pathlib import Path
+          p = Path("sloop/firmware/src/splash.c")
+          old = p.read_bytes()
+          stamp = datetime.now(ZoneInfo("Atlantic/Canary")).strftime("%d-%m-%Y")
+          assert old.count(b'19-12-2026') == 1
+          p.write_bytes(old.replace(b'19-12-2026', stamp.encode('ascii')))
+          assert p.read_bytes().replace(stamp.encode('ascii'), b'19-12-2026') == old
+          print("Splash date:", stamp)
+          PY
+          sed -i 's/V10 MIXER 6/V11 POLY/g' sloop/firmware/src/splash.c
+          sed -i 's/st.p\[37\] = pr.mono ? 2 : 0;/st.p[37] = 0;/' sloop/web/editor.html
+          sed -i '/assert(n==NBANK);/a\    for(i=0;i<NBANK;i++){TSEL->p[P_VOICE]=V_MONO; apply_preset(i); assert(TSEL->p[P_VOICE]==V_POLY);} printf("POLY %u presets PASS\\n",(unsigned)NBANK);' tools/acoustic8_test.c
+          cp tools/acoustic8_test.c sloop/tests/kitten_presets_v04_test.c
+      - name: Apply and test the read-only SD diagnostic
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          d=Path('tools')
+          p=d/'sdprobe19_fat.h'
+          s=p.read_text()
+          s=s[:s.index('static int wav_tag')]+s[s.index('static void fat_probe'):s.index('    if(read_size<46)')]
+          s=s.replace('TEST    WAV','PRESETS K23').replace('V22: FAT32, exact root TEST.WAV, bounded sequential playback.', 'V24: read-only analog bank.')
+          s+='''
+              if(read_size!=512 || read_cl<2 || read_cl>=cl_count+2u){wav_state=WAV_FORMAT;return;}
+              if(sd_read_sector(data_lba+(read_cl-2)*spc)!=SD_PROBE_OK){wav_state=WAV_IO;return;}
+              wav_state=WAV_FORMAT;
+              if(p[0]!='K'||p[1]!='2'||p[2]!='3'||p[3]!=1||!p[4]||p[4]>20)return;
+              uint16_t sum=0;
+              for(unsigned j=0;j<510;j++)sum=sd_crc16(sum,p[j]);
+              if(sum!=fat_u16(p+510))return;
+              for(unsigned i=0;i<p[4];i++){
+                  const uint8_t *q=p+8+24*i;
+                  if(q[11] || q[12]>4)return;
+                  for(unsigned j=0;j<11;j++)if(q[j]<32||q[j]>90)return;
+                  for(unsigned j=12;j<24;j++)if(q[j]>127)return;
+              }
+              wav_state=WAV_OK;
+          }
+          '''
+          p.write_text(s)
+          p=d/'sdprobe19_apply.py'
+          s=p.read_text().split("edit('firmware/src/audio.c'")[0].replace('V22 KEYS','V24 PRESETS').replace('TOCA TECLAS','LEYENDO SD').replace('BOTON: SALIR','PRESETS.K23').replace('V22 SD WAV playback','V24 analog bank')
+          s=s[:s.index('            if(sd_result==')]+"""
+                      if(sd_result==SD_PROBE_OK && wav_state==WAV_OK){
+                          unsigned idx=0,dest=0;
+                          for(;;){
+                              const uint8_t *q=sd_sector+8+24*idx;
+                              char label[16]="PISTA 1";
+                              label[6]=(char)('1'+dest);
+                              lcd_fill(0,0,240,240,C_BLACK);
+                              draw_text_box(0,18,240,&FONT_S,label,C_WHITE,1);
+                              draw_text_box(0,58,240,&FONT_S,(const char*)q,C_WHITE,1);
+                              draw_text_box(0,108,240,&FONT_S,"OCT+ SONIDO",C_WHITE,1);
+                              draw_text_box(0,132,240,&FONT_S,"OCT- PISTA",C_WHITE,1);
+                              draw_text_box(0,156,240,&FONT_S,"NOTA CARGA",C_WHITE,1);
+                              draw_text_box(0,180,240,&FONT_S,"OTRO SALE",C_WHITE,1);
+                              lcd_sync();
+                              while(fm1_in.buttons || fm1_in.notes){fm1_wdt_feed();fm1_delay_ms(10);}
+                              fm1_input_edges(0); fm1_input_note_edges();
+                              while(!fm1_in.buttons && !fm1_in.notes){fm1_wdt_feed();fm1_delay_ms(5);}
+                              uint32_t b=fm1_in.buttons;
+                              if(b==(1u<<panel.btn[B_OCTUP])) idx=(idx+1u)%sd_sector[4];
+                              else if(b==(1u<<panel.btn[B_OCTDN])) dest=(dest+1u)%3u;
+                              else {
+                                  if(!b && fm1_in.notes){
+                                      track_t *t=&trk[dest];
+                                      if(!is_drum(t)){
+                                          set_engine_of(t,0);
+                                          fm1_irq_off();
+                                          for(unsigned j=0;j<8;j++)t->p[P_E0+j]=q[12+j];
+                                          t->p[P_ATK]=q[20]; t->p[P_DEC]=q[21];
+                                          t->p[P_SUS]=q[22]; t->p[P_REL]=q[23];
+                                          t->p[P_ED_FLT]=0; t->p[P_VOICE]=V_POLY;
+                                          fm1_irq_on();
+                                      }
+                                  }
+                                  break;
+                              }
+                          }
+                      }else{
+                          draw_text_box(0,70,240,&FONT_S,sd_result!=SD_PROBE_OK?"ERROR SD":fat_state!=FAT_OK?"ERROR FAT32":wav_state==WAV_NONE?"FALTA PRESETS.K23":"BANCO INVALIDO",C_WHITE,1);
+                          draw_text_box(0,140,240,&FONT_S,"PULSA UN BOTON",C_WHITE,1);
+                          lcd_sync();fm1_input_edges(0);
+                          while(!fm1_in.buttons){fm1_wdt_feed();fm1_delay_ms(10);}
+                      }
+                      while(fm1_in.buttons || fm1_in.notes){fm1_wdt_feed();fm1_delay_ms(10);}
+          """+s[s.rindex('            fm1_input_edges(0);'):]
+          p.write_text(s)
+
+          PY
+          python3 tools/sdprobe19_apply.py sloop
+          python3 - <<'PY'
+          from pathlib import Path
+          src=Path('sloop/firmware/src')
+          p=src/'ui.c'
+          s=p.read_text()
+          def inject(fn,line):
+              global s
+              i=s.index('{',s.index(fn))+1
+              s=s[:i]+'\n    '+line+'\n'+s[i:]
+          i=s.index('UI_SMALL static void apply_preset_to(')
+          s=s[:i]+'''
+          static uint8_t sd24_n,sd24_sel[NPART];
+          static const uint8_t *sd24_bank;
+          static unsigned sd24_id(const track_t *t){
+              unsigned k=trk_index(t);
+              return k<NPART && !t->user && !t->eng_req && !t->preset ? sd24_sel[k]:0;
+          }
+          static const char *sd24_name(unsigned id){
+              return (const char*)(sd24_bank+24*(id-1));
+          }
+          static void sd24_clear(track_t *t){
+              unsigned k=trk_index(t);
+              if(k<NPART)sd24_sel[k]=0;
+          }
+          ''' +s[i:]
+          inject('static void apply_preset_to(', 'sd24_clear(t);')
+          inject('static int session_leave(', 'if(sd24_id(t))return 1;')
+          inject('static void session_boot_reset(', 'memset(sd24_sel,0,sizeof sd24_sel);')
+          inject('static void fav_toggle(', 'if(sd24_id(TSEL))return;')
+          inject('static uint32_t preset_pos(', 'if(sd24_id(TSEL)){*total=sd24_n;return sd24_id(TSEL)-1;}')
+          inject('static uint32_t fav_window(', 'if(sd24_id(TSEL))return 0;')
+          i=s.index('UI_SMALL static void preset_go(')
+          s=s[:i]+'''
+          static void sd24_play(unsigned n){
+              track_t *t=TSEL;
+              unsigned k=trk_index(t);
+              if(k>=NPART || n>=sd24_n || is_drum(t) || !eng_allowed(k,0))return;
+              const uint8_t *q=sd24_bank+24*n;
+              az_on[k]=0;fav_at=-1;
+              set_engine_of(t,0);
+              fm1_irq_off();
+              for(unsigned j=0;j<8;j++)t->p[P_E0+j]=q[12+j];
+              t->p[P_ATK]=q[20];t->p[P_DEC]=q[21];t->p[P_SUS]=q[22];t->p[P_REL]=q[23];
+              t->p[P_ED_FLT]=0;t->p[P_VOICE]=V_POLY;
+              sd24_sel[k]=1+n;
+              fm1_irq_on();
+              ui.force=1;pv_sound(t);
+          }
+          ''' +s[i:]
+          inject('static void preset_go(', 'if(sd24_id(TSEL)){sd24_play(n);return;}')
+          a=s.index('UI_SMALL static void browse_engine(')
+          b=s.index('\n}',a)
+          v=s[a:b].replace('if(az_active())i=', 'if(sd24_id(TSEL))i=NENGINES+2u;else if(az_active())i=').replace('n<NENGINES+2u','n<NENGINES+3u').replace('NENGINES+1u))%(NENGINES+2u);','NENGINES+2u))%(NENGINES+3u);\n        if(i==NENGINES+2u && (!sd24_n || !eng_allowed(tr,0)))continue;').replace('az_on[tr]=','if(i==NENGINES+2u){sd24_play(0);return;}\n        sd24_clear(TSEL);az_on[tr]=')
+          assert 'sd24_play' in v and '%(NENGINES+3u)' in v
+          p.write_text(s[:a]+v+s[b:])
+          p=src/'ui_draw.c'
+          s=p.read_text().replace('factory_sound_name(t)', '(sd24_id(t)?sd24_name(sd24_id(t)):factory_sound_name(t))')
+          s=s.replace('e = preset_at(n, &k);','''if(sd24_id(TSEL)){
+                      e=k=0;str_cpy(tag,"SD",sizeof tag);str_cpy(nm,sd24_name(n+1),sizeof nm);
+                  }else{
+                  e = preset_at(n, &k);''')
+          i=s.index('if (sel)',s.index('e = preset_at(n, &k);'))
+          s=s[:i]+'}\n        '+s[i:]
+          s=s.replace('az_active() ? "A-Z"','sd24_id(TSEL) ? "SD" : az_active() ? "A-Z"').replace('fav_has(fav_key()) ?', '!sd24_id(TSEL) && fav_has(fav_key()) ?').replace('h ^= (uint32_t)TSEL->preset','h ^= sd24_id(TSEL)*7919u; h ^= (uint32_t)TSEL->preset')
+          p.write_text(s)
+          p=src/'upreset.c'
+          s=p.read_text()
+          i=s.index('{',s.index('UI_SMALL static int up_load_to('))+1
+          p.write_text(s[:i]+'\n    sd24_clear(t);'+s[i:])
+          p=src/'main.c'
+          s=p.read_text()
+          a=s.index('unsigned idx=0,dest=0;')
+          b=s.index('}else{\n                draw_text_box',a)
+          p.write_text(s[:a]+'''sd24_bank=sd_sector+8;sd24_n=sd_sector[4];
+                          draw_text_box(0,100,240,&FONT_S,"SD OK / K2 SD",C_WHITE,1);
+                          lcd_sync();fm1_wdt_feed();fm1_delay_ms(450);
+                      '''+s[b:])
+          p=Path('sloop/tests/kitten_presets_v04_test.c')
+          s=p.read_text()
+          i=s.rindex('    return 0;')
+          p.write_text(s[:i]+'''
+              { static const uint8_t bank[48]={ [0]='A',[20]=31,[24]='B',[44]=87 };
+                song.sel=0;set_engine_of(TSEL,0);session_boot_reset();
+                sd24_n=2;sd24_bank=bank;
+                browse_engine(-1);assert(sd24_id(TSEL)==1 && TSEL->p[P_ATK]==31);
+                preset_go(1);assert(preset_pos(&total)==1 && total==2 && TSEL->p[P_ATK]==87);
+                song.sel=1;assert(!sd24_id(TSEL));song.sel=0;assert(sd24_id(TSEL)==2);
+                browse_engine(1);assert(!sd24_id(TSEL) && !edits_used);
+                puts("SD24 category, parameters, track isolation and exit PASS");}
+          ''' +s[i:])
+          PY
+          python3 tools/apply25.py
+          python3 tools/apply26.py
+          cc -O2 -Wall -Wextra -Itools tools/sd26_test.c -o /tmp/sd26_test
+          /tmp/sd26_test | tee sd26-test.log
+          sed -i 's/V23 PRESETS/V26 SD SONG/g;s/V24 PRESETS/V26 SD SONG/g' sloop/firmware/src/splash.c
+          cc -O2 -Wall -Wextra -Itools tools/sd25_test.c -o /tmp/sd25_test
+          /tmp/sd25_test | tee sd25-test.log
+          python3 tools/sdprobe19_gpio_test.py sloop | tee gpio-test.log
+      - name: Test patterns, previews, storage and audio
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd sloop
+          mkdir -p build/gen
+          python3 tools/gen_tables.py build/gen/felucca_tables.h
+          python3 tools/gen_fm6_patches.py build/gen/felucca_fm6.h
+          python3 tools/gen_samples.py build/gen/felucca_samples.h
+          python3 tools/gen_drumkits.py build/gen/felucca_drumkits.h
+          python3 tools/gen_font.py build/gen/felucca_font.h
+          python3 tools/gen_icons.py build/gen/felucca_icons.h
+          python3 tools/gen_logo.py build/gen/sloop_logo.h
+          for t in kitten_presets_v04_test acoustic_only_test preview128_test project_test storage_test kitten_store_test song_audio_test drum2_test lite_part_test mix_split_test slicer_test; do
+            cc -O2 -w -Ibuild/gen -Ifirmware/src -o build/$t tests/$t.c -lm -pthread
+            build/$t | tee -a ../regression.log
+          done
+      - name: Fetch target compiler and packaging SDK
+        run: |
+          set -euo pipefail
+          cd sloop
+          sh tools/get_toolchain.sh
+          for attempt in 1 2 3; do
+            if git -c http.version=HTTP/1.1 clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"; then break; fi
+            rm -rf "$HOME/fw-AC79_AIoT_SDK"
+            test "$attempt" -lt 3 || exit 1
+            sleep 3
+          done
+      - name: Compile and validate memory
+        run: |
+          set -euo pipefail
+          cd sloop
+          if ! sh build.sh --release "$VERSION" 2>&1 | tee ../build.log; then
+            grep -Ei 'overflow|exceeds the app slot|will not fit' ../build.log
+            echo 'SD25: omit decorative parameter icons to recover flash space' | tee ../icon-fallback.log
+            if ! FELUCCA_ICONS=0 sh build.sh --release "$VERSION" 2>&1 | tee -a ../build.log; then
+              grep -Ei 'overflow|exceeds the app slot|will not fit' ../build.log
+              echo 'SD26: retain five useful visualizers; omit seven decorative animations' | tee -a ../icon-fallback.log
+              python3 ../tools/sd26_visuals.py
+              FELUCCA_ICONS=0 sh build.sh --release "$VERSION" 2>&1 | tee -a ../build.log
+            fi
+          fi
+          python3 -c "from pathlib import Path; n=Path('build/felucca.bin').stat().st_size; print('FLASH: %d bytes; free %d bytes' % (n,581564-n)); assert n<=581564"
+          test -s "build/felucca-$VERSION.fwsc"
+          mkdir -p ../candidate
+          cp "build/felucca-$VERSION.fwsc" ../candidate/Kitten-FM1-128-240x320-SD-V26.fwsc
+          cp web/editor.html ../candidate/Kitten-FM1-Editor-Windows-V11-Poly.html
+          cp build/v03-sample-audit.json assets/samples-cc0/V03_CREDITS.txt ../sample-audit.log ../candidate/
+          cp LICENSE ../build.log ../regression.log ../gpio-test.log ../sd25-test.log ../sd26-test.log ../candidate/
+          if [ -f ../icon-fallback.log ]; then cp ../icon-fallback.log ../candidate/; fi
+          cd ../candidate
+          sha256sum *.fwsc > SHA256SUMS.txt
+          printf '%s\n' 'V26 complete six-track project, A-D sections, song and current pattern.' > README.txt
+          mkdir -p fuentes/tools fuentes/.github/workflows
+          cp ../tools/sdprobe19* ../tools/sd25* ../tools/sd26* ../tools/apply25.py ../tools/apply26.py fuentes/tools/
+          cp ../.github/workflows/sdprobe26.yml fuentes/.github/workflows/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kitten-FM1-128-240x320-SD-V26
+          path: candidate/
+          if-no-files-found: error
+      - name: Diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kitten-128-sd26-diagnostics
+          path: |
+            build.log
+            regression.log
+            sample-audit.log
+            sdprobe-test.log
+            gpio-test.log
+            fat-test.log
+            icon-fallback.log
+            sloop/build/v03-sample-audit.json
+          if-no-files-found: warn
+
+
+
