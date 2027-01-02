@@ -55,9 +55,9 @@ edit(p,'    FM1_LCD_PC_OUT |= FM1_LCD_DC;\n    FM1_LCD_PC_OUT &= ~FM1_LCD_CS;',
      '    fm1_lcd_select_dc(1u);')
 p='firmware/src/lcd.c'
 edit(p,'static uint8_t lcd_small[64];',
-       '#include "fm1_sdprobe_hw.h"\n#define SDPROBE19_TARGET 1\n#include "sdprobe19_protocol.h"\nstatic uint8_t lcd_small[64];')
+       '#include "fm1_sdprobe_hw.h"\n#define SD_KEYS 1\n#define SDPROBE19_TARGET 1\n#include "sdprobe19_protocol.h"\nstatic uint8_t lcd_small[64];')
 # LCD initialization stays unchanged: no SD call in lcd_init().
-edit(splash,'"V11 POLY"','"V20 PLAY"')
+edit(splash,'"V11 POLY"','"V21 KEYS"')
 edit(splash,'"240x320 / NO BT"','"SD: SIN PROBAR"')
 edit(splash,'"PULSA UN BOTON"','"OCT+ SD / OTRO SEGUIR"')
 p='firmware/src/main.c'
@@ -70,12 +70,11 @@ edit(p,'        fm1_input_note_edges();\n    }\n    lcd_fill(0, 0, 240, 240, C_B
        '''        fm1_input_note_edges();
         if (sd_press == (1u << panel.btn[B_OCTUP])) {
             uint8_t sd_result; 
-            char sd_cmdline[]="CMD00 R1=00";
-            char sd_dataline[]="DATA: 00 00";
-            const char *sd_hex="0123456789ABCDEF";
             lcd_fill(0, 0, 240, 240, C_BLACK);
-            draw_text_box(0,96,240,&FONT_S,"V20 SD PLAY...",C_WHITE,1);
+            draw_text_box(0,96,240,&FONT_S,"TOCA TECLAS",C_WHITE,1);
+            draw_text_box(0,142,240,&FONT_S,"BOTON: SALIR",C_WHITE,1);
             lcd_sync();
+            fm1_input_edges(0);
             sd_result = sd_probe_boot();
             /* The shared clocks may have disturbed the LCD command parser.
              * Fully restore the original SPI mapping and perform its existing
@@ -85,16 +84,16 @@ edit(p,'        fm1_input_note_edges();\n    }\n    lcd_fill(0, 0, 240, 240, C_B
             fm1_wdt_feed();
             lcd_fill(0,0,240,240,C_BLACK);
             if(sd_result==SD_PROBE_OK) {
-                char count[24]="BYTES: ", gaps[24]="CORTES: ";
-                draw_text_box(0,30,240,&FONT_S,"V20 TEST.WAV",C_WHITE,1);
+                char count[24]="TECLAS: ", gaps[24]="CORTES: ";
+                draw_text_box(0,30,240,&FONT_S,"V21 TEST.WAV",C_WHITE,1);
                 draw_text_box(0,66,240,&FONT_S,
                     fat_state!=FAT_OK?"FAT32 FAIL":
-                    wav_state==WAV_OK?"PLAY OK":
+                    wav_state==WAV_OK?"SD KEYS":
                     wav_state==WAV_IO?"WAV READ FAIL":
                     wav_state==WAV_FORMAT?"PCM16 MONO 22050":
                     wav_state==WAV_CHAIN?"FAT CHAIN FAIL":
                     wav_state==WAV_AUDIO?"AUDIO TIMEOUT":"NO TEST.WAV",C_WHITE,1);
-                fmt_int(count+7,(int32_t)wav_bytes);
+                fmt_int(count+8,(int32_t)wav_hits);
                 fmt_int(gaps+8,(int32_t)wav_gaps);
                 draw_text_box(0,106,240,&FONT_S,count,C_WHITE,1);
                 draw_text_box(0,136,240,&FONT_S,gaps,C_WHITE,1);
@@ -105,19 +104,9 @@ edit(p,'        fm1_input_note_edges();\n    }\n    lcd_fill(0, 0, 240, 240, C_B
                 sd_result==SD_PROBE_CRC_FAIL ? "SD: CRC FAIL" :
                 sd_result==SD_PROBE_READ_FAIL ? "SD: READ FAIL" :
                 sd_result==SD_PROBE_INIT_FAIL ? "SD: INIT FAIL" : "SD: NO RESPONSE",C_WHITE,1);
-            sd_cmdline[3]=(char)('0'+sd_trace_cmd/10u);
-            sd_cmdline[4]=(char)('0'+sd_trace_cmd%10u);
-            sd_cmdline[9]=sd_hex[sd_trace_r1>>4];
-            sd_cmdline[10]=sd_hex[sd_trace_r1&15u];
-            sd_dataline[6]=sd_hex[sd_trace_a>>4];
-            sd_dataline[7]=sd_hex[sd_trace_a&15u];
-            sd_dataline[9]=sd_hex[sd_trace_b>>4];
-            sd_dataline[10]=sd_hex[sd_trace_b&15u];
-            draw_text_box(0,119,240,&FONT_S,sd_cmdline,C_WHITE,1);
-            draw_text_box(0,143,240,&FONT_S,sd_dataline,C_WHITE,1);
-            draw_text_box(0,174,240,&FONT_S,"PULSA UN BOTON",C_WHITE,1);
             }
             lcd_sync();
+            while(fm1_in.buttons || fm1_in.notes){fm1_wdt_feed();fm1_delay_ms(10);}
             fm1_input_edges(0);
             while (!fm1_input_edges(0) && !fm1_in.buttons) { fm1_wdt_feed(); fm1_delay_ms(10); }
             while (fm1_in.buttons) { fm1_wdt_feed(); fm1_delay_ms(10); }
@@ -126,7 +115,7 @@ edit(p,'        fm1_input_note_edges();\n    }\n    lcd_fill(0, 0, 240, 240, C_B
         }
     }
     lcd_fill(0, 0, 240, 240, C_BLACK);''')
-print('V20 SD WAV playback')
+print('V21 SD WAV playback')
 
 edit('firmware/src/audio.c','        if (shed_req) {','''#ifdef SDPROBE19_TARGET
         if(wav_active){
