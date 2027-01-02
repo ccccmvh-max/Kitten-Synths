@@ -19,7 +19,7 @@ static void bpb(void){
 static void entry(unsigned o,const char *name,uint32_t cl,uint32_t size){
     memcpy(sd_sector+o,name,11);sd_sector[o+11]=32;w16(o+20,cl>>16);w16(o+26,cl);w32(o+28,size);
 }
-static uint32_t file_size(void){return mode==10?1000:mode==11?131072:65536;}
+static uint32_t file_size(void){return mode==10?1000:mode==11?1400000:65536;}
 static void header(void){
     memcpy(sd_sector,"RIFF",4);w32(4,file_size()-8);memcpy(sd_sector+8,"WAVEfmt ",8);
     w32(16,16);w16(20,1);w16(22,mode==4?2:1);w32(24,22050);
@@ -27,7 +27,7 @@ static void header(void){
     if(mode==12)w32(40,0xffffffffu);
 }
 static uint8_t sd_read_sector(uint32_t lba){
-    ++reads;assert(reads<=180);ticks+=1200000u; /* 50 ms, wraps deliberately */
+    ++reads;assert(reads<=3000);ticks+=1200000u; /* 50 ms, wraps deliberately */
     memset(sd_sector,0,512);
     uint32_t base=(mode==1)?0:2048;
     uint32_t data=base+1232;
@@ -45,9 +45,9 @@ static uint8_t sd_read_sector(uint32_t lba){
         entry(0,"TEST    TXT",3,6);entry(32,"TEST    WAV",4,file_size());return SD_PROBE_OK;
     }
     if(lba>=data+1 && lba<data+8){memset(sd_sector,0xe5,512);return SD_PROBE_OK;}
-    if(lba==base+32){
+    if(lba>=base+32 && lba<base+632){
         /* File chain 4 -> 10 -> 16... noncontiguous. */
-        for(unsigned i=4;i<110;i+=6)w32(i*4,i+6);
+        for(unsigned i=0;i<128;i++)w32(i*4,(lba-base-32)*128+i+6);
         if(mode==6)w32(4*4,0x0fffffffu);
         if(mode==7)w32(10*4,4);
         if(mode==9)w32(2*4,2);
@@ -71,9 +71,9 @@ int main(void){
         assert(sd_read_sector(0)==SD_PROBE_OK);fat_probe();assert(!sd_fast);
         if(mode==0||mode==1||mode==10||mode==11){
             assert(fat_state==FAT_OK&&wav_state==WAV_OK&&wav_rate==22050);
-            assert(wav_bytes==(mode==10?1000:65536));
-            assert(datasecs==(mode==10?2:128));
-            assert(wav_ms==(mode==10?100:7150)); /* 128 data + 15 FAT sectors */
+            assert(wav_bytes==(mode==10?1000:mode==11?1323044:65536));
+            assert(datasecs==(mode==10?2:mode==11?2585:128));
+            assert(wav_ms==(mode==10?100:mode==11?145400:7150)); /* 128 data + 15 FAT sectors */
         }else if(mode==2)assert(fat_state==FAT_OK&&wav_state==WAV_NONE);
         else if(mode==3)assert(fat_state==FAT_EXFAT);
         else if(mode==4||mode==12)assert(wav_state==WAV_FORMAT && !wav_bytes);
