@@ -37,5 +37,5 @@ p=src/'sd25_project.h';s=p.read_text();p.write_text(s[:s.index('static void sd25
 for f in ['sd26_project.h','sd26_group.h']:
     (src/f).write_bytes((tools/f).read_bytes())
 # Minimize graphics, not sound generation.
-for f in ['ui_vis.c','sd25_store.h','sd25_write.h']:
+for f in ['ui_vis.c','sd25_store.h']:
     p=src/f;s=p.read_text();s=re.sub(r'(?m)^static (void|int|int32_t|uint32_t|uint16_t) (\w+\()',r'UI_SMALL static \1 \2',s);p.write_text(s)
