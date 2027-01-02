@@ -1,0 +1,192 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * V19: FAT32, exact root TEST.WAV, bounded sequential playback.
+ * No writes, no audio output; uses one existing 512-byte sector buffer.
+ */
+enum { FAT_NONE, FAT_OK, FAT_IO, FAT_INVALID, FAT_EXFAT };
+enum { WAV_NONE, WAV_OK, WAV_IO, WAV_FORMAT, WAV_CHAIN, WAV_LIMIT, WAV_AUDIO };
+static uint8_t fat_state, wav_state;
+static uint32_t wav_rate, wav_ms, wav_bytes;
+static uint16_t fat_u16(const uint8_t *p) {
+    return (uint16_t)p[0] | (uint16_t)((uint16_t)p[1]<<8);
+}
+static uint32_t fat_u32(const uint8_t *p) {
+    return (uint32_t)fat_u16(p) | ((uint32_t)fat_u16(p+2)<<16);
+}
+static int fat_sig(const uint8_t *p) {return p[510]==0x55 && p[511]==0xaa;}
+static int fat_exfat(const uint8_t *p) {
+    return p[3]=='E' && p[4]=='X' && p[5]=='F' && p[6]=='A' && p[7]=='T' &&
+           p[8]==' ' && p[9]==' ' && p[10]==' ';
+}
+static int fat_bpb(const uint8_t *p) {
+    return fat_sig(p) && (p[0]==0xeb || p[0]==0xe9) && fat_u16(p+11)==512 &&
+           fat_u16(p+17)==0 && fat_u16(p+22)==0 && fat_u32(p+36)!=0;
+}
+
+static void fat_reset(void) {
+    fat_state=FAT_NONE;wav_state=WAV_NONE;
+    wav_rate=wav_ms=wav_bytes=0;
+}
+static int wav_tag(const uint8_t *p,const char *s) {
+    return p[0]==s[0] && p[1]==s[1] && p[2]==s[2] && p[3]==s[3];
+}
+#ifdef SDPROBE19_TARGET
+/* One producer in main, one consumer in ALNK0 ISR on the same core.
+ * Volatile sample slots published before index. No SD or waits in ISR. */
+static volatile int16_t wav_pcm[1024];
+static volatile uint32_t wav_wr,wav_rd,wav_active,wav_gaps,wav_empty,wav_goal;
+static void wav_output(int32_t *out,uint32_t n){
+    uint32_t r=wav_rd;
+    for(uint32_t i=0;i<n;i+=2){
+        int32_t x=0;
+        if(r!=wav_wr){
+            x=(int32_t)wav_pcm[r&1023u]*32;
+            r++; wav_empty=0;
+        }else if(r<wav_goal && !wav_empty){
+            wav_gaps++; wav_empty=1;
+        }
+        out[2*i]=out[2*i+1]=out[2*i+2]=out[2*i+3]=x;
+    }
+    wav_rd=r;
+}
+static int wav_push(const uint8_t *p,uint32_t bytes){
+    uint32_t t=sd_bus_ticks(),w=wav_wr;
+    while(w-wav_rd+bytes/2u>1024u){
+        sd_bus_feed();
+        if(sd_bus_ticks()-t>12000000u)return 0;
+    }
+    for(unsigned i=0;i<bytes;i+=2)
+        wav_pcm[w++&1023u]=(int16_t)fat_u16(p+i);
+    wav_wr=w;
+    if(w>=768u || w==wav_goal)wav_active=1;
+    return 1;
+}
+static int wav_drain(void){
+    uint32_t t=sd_bus_ticks();
+    while(wav_rd!=wav_wr){
+        sd_bus_feed();
+        if(sd_bus_ticks()-t>12000000u)return 0;
+    }
+    return 1;
+}
+#endif
+static int wav_header(const uint8_t *p,uint32_t size) {
+    /* Intentionally canonical PCM WAV only (44-byte header). */
+    if(size<46 || !wav_tag(p,"RIFF") || !wav_tag(p+8,"WAVE") ||
+       !wav_tag(p+12,"fmt ") || fat_u32(p+16)!=16 ||
+       fat_u16(p+20)!=1 || fat_u16(p+22)!=1 || fat_u16(p+34)!=16 ||
+       fat_u16(p+32)!=2 || !wav_tag(p+36,"data"))return 0;
+    uint32_t rate=fat_u32(p+24),data=fat_u32(p+40),riff=fat_u32(p+4);
+    if(rate!=22050 || fat_u32(p+28)!=rate*2 ||
+       !data || (data&1u) || data!=size-44 || riff>size-8 || riff<36 ||
+       data>riff-36)return 0;
+    wav_rate=rate;
+    return 1;
+}
+static void fat_probe(void) {
+    uint8_t *p=sd_sector;
+    uint32_t start=0,part_len=0,res,fs,tot,over,cl_count,root,spc,nf,read_cl=0,read_size=0;
+    uint32_t fat_lba,data_lba,cluster,seen=0;
+    fat_state=FAT_INVALID;
+    if(fat_exfat(p)){fat_state=FAT_EXFAT;return;}
+    if(!fat_bpb(p)) {
+        if(!fat_sig(p))return;
+        for(unsigned i=0;i<4;i++){
+            const uint8_t *e=p+446+i*16;
+            if(e[4]==0x0b || e[4]==0x0c || e[4]==0x07){
+                start=fat_u32(e+8);part_len=fat_u32(e+12);
+                if(start && part_len)break;
+            }
+        }
+        if(!start || !part_len || start>0xffffffffu-part_len)return;
+        if(sd_read_sector(start)!=SD_PROBE_OK){fat_state=FAT_IO;return;}
+        if(fat_exfat(p)){fat_state=FAT_EXFAT;return;}
+        if(!fat_bpb(p))return;
+    }
+    spc=p[13];res=fat_u16(p+14);nf=p[16];fs=fat_u32(p+36);
+    tot=fat_u16(p+19);if(!tot)tot=fat_u32(p+32);
+    root=fat_u32(p+44)&0x0fffffffu;
+    if(!spc || spc>128 || (spc&(spc-1)) || !res || !nf || nf>2 ||
+       !tot || (part_len && tot>part_len) || start>0xffffffffu-tot ||
+       res>=tot || fs>(tot-res)/nf || fat_u16(p+42)!=0)return;
+    over=res+fs*nf;
+    if(over>=tot)return;
+    cl_count=(tot-over)/spc;
+    if(cl_count<65525u || cl_count>0x0fffffedu || fs<((cl_count+2u+127u)/128u) ||
+       root<2 || root>=cl_count+2u)return;
+    /* Honor active FAT when mirrors are disabled. */
+    fat_lba=start+res;
+    unsigned flags=fat_u16(p+40);
+    if(flags&128u){unsigned active=flags&15u;if(active>=nf)return;fat_lba+=active*fs;}
+    data_lba=start+over;
+    cluster=root;
+    fat_state=FAT_OK;
+
+    /* Search up to 32 root-directory sectors. Match exact DOS 8.3 name. */
+    while(seen<32) {
+        uint32_t lba=data_lba+(cluster-2)*spc;
+        for(unsigned s=0;s<spc && seen<32;s++,seen++){
+            if(sd_read_sector(lba+s)!=SD_PROBE_OK){fat_state=FAT_IO;return;}
+            for(unsigned o=0;o<512;o+=32){
+                const uint8_t *e=p+o;
+                if(!e[0])return;
+                if(e[0]==0xe5 || (e[11]&0x1eu))continue;
+                unsigned i=0;
+                for(;i<11 && e[i]=="TEST    WAV"[i];i++);
+                if(i==11){
+                    read_size=fat_u32(e+28);
+                    read_cl=(((uint32_t)fat_u16(e+20)<<16)|fat_u16(e+26))&0x0fffffffu;
+                    goto found;
+                }
+            }
+        }
+        if(seen>=32)break;
+        if(sd_read_sector(fat_lba+cluster/128u)!=SD_PROBE_OK){fat_state=FAT_IO;return;}
+        uint32_t next=fat_u32(p+(cluster%128u)*4u)&0x0fffffffu;
+        if(next>=0x0ffffff8u)return;
+        if(next<2 || next>=cl_count+2u || next==cluster){fat_state=FAT_INVALID;return;}
+        cluster=next;
+    }
+    wav_state=WAV_LIMIT;return;
+found:
+    if(read_size<46){wav_state=WAV_FORMAT;return;}
+    if(read_cl<2 || read_cl>=cl_count+2u){wav_state=WAV_CHAIN;return;}
+    cluster=read_cl;
+    uint32_t target=read_size<65536u?read_size:65536u;
+    uint32_t visited[128];
+    unsigned nvisited=0;
+#ifdef SDPROBE19_TARGET
+    wav_active=0;wav_wr=wav_rd=wav_gaps=wav_empty=0;
+    wav_goal=(target-44u)/2u;
+#endif
+    sd_fast=1;
+    uint32_t start_ticks=sd_bus_ticks();
+    while(wav_bytes<target){
+        for(unsigned i=0;i<nvisited;i++)if(visited[i]==cluster){wav_state=WAV_CHAIN;goto done;}
+        if(nvisited>=128){wav_state=WAV_CHAIN;goto done;}
+        visited[nvisited++]=cluster;
+        uint32_t lba=data_lba+(cluster-2)*spc;
+        for(unsigned s=0;s<spc && wav_bytes<target;s++){
+            if(sd_read_sector(lba+s)!=SD_PROBE_OK){wav_state=WAV_IO;goto done;}
+            if(!wav_bytes && !wav_header(p,read_size)){wav_state=WAV_FORMAT;goto done;}
+            uint32_t left=target-wav_bytes;
+            unsigned take=left<512u?left:512u;
+#ifdef SDPROBE19_TARGET
+            unsigned skip=wav_bytes?0u:44u;
+            if(!wav_push(p+skip,take-skip)){wav_state=WAV_AUDIO;goto done;}
+#endif
+            wav_bytes+=take;
+        }
+        if(wav_bytes==target){wav_state=WAV_OK;break;}
+        if(sd_read_sector(fat_lba+cluster/128u)!=SD_PROBE_OK){wav_state=WAV_IO;break;}
+        uint32_t next=fat_u32(p+(cluster%128u)*4u)&0x0fffffffu;
+        if(next<2 || next>=cl_count+2u || next==cluster){wav_state=WAV_CHAIN;break;}
+        cluster=next;
+    }
+done:
+#ifdef SDPROBE19_TARGET
+    if(wav_state==WAV_OK && !wav_drain())wav_state=WAV_AUDIO;
+    wav_active=0;
+#endif
+    wav_ms=(sd_bus_ticks()-start_ticks)/24000u;
+    sd_fast=0;
+}
