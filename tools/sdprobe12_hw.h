@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Experimental FM-1 adapter: LCD CS PC7 -> inverting NPN -> SD CS.
+ * PC8 = shared LCD D/C and SD MISO; PC9 clock; PC10 MOSI.
+ * Early boot only, no concurrent LCD/audio transfer. Bit-bang below 84 kHz
+ * (6 us minimum in each half), 200 us guard at every CS transition.
+ * Leave LCD CS permanently low after probe, so card remains deselected.
+ */
+#pragma once
+#include "fm1_gpio.h"
+static void sd_bus_start(void)
+{
+    /* Make D/C high impedance before selecting or driving the shared bus. */
+    FM1_PR(FM1_PC,FM1_DIR)|=FM1_LCD_DC;
+    FM1_PR(FM1_PC,FM1_DIE)|=FM1_LCD_DC;
+    FM1_PR(FM1_PC,FM1_PD)&=~FM1_LCD_DC;
+    FM1_PR(FM1_PC,FM1_PU)|=FM1_LCD_DC;
+    FM1_LCD_SPI_CON=0;
+    FM1_LCD_IOMAP_CON1&=~0x10u;
+    FM1_LCD_PC_OUT &= ~(FM1_LCD_CS|FM1_LCD_CLK);
+    FM1_LCD_PC_OUT |= FM1_LCD_DO;
+    FM1_LCD_PC_DIR &= ~(FM1_LCD_CS|FM1_LCD_CLK|FM1_LCD_DO);
+    fm1_delay_ms(30);
+}
+static void sd_bus_select(unsigned active)
+{
+    if(active) FM1_LCD_PC_OUT|=FM1_LCD_CS;
+    else FM1_LCD_PC_OUT&=~FM1_LCD_CS;
+    fm1_delay_us(200);
+}
+static uint8_t sd_bus_byte(uint8_t v)
+{
+    uint8_t r=0;
+    for(unsigned i=0;i<8;i++) {
+        if(v&0x80u) FM1_LCD_PC_OUT|=FM1_LCD_DO;
+        else FM1_LCD_PC_OUT&=~FM1_LCD_DO;
+        v<<=1;
+        fm1_delay_us(6);
+        FM1_LCD_PC_OUT|=FM1_LCD_CLK;
+        fm1_delay_us(6);
+        r=(uint8_t)((r<<1)|((FM1_PR(FM1_PC,FM1_IN)&FM1_LCD_DC)!=0u));
+        FM1_LCD_PC_OUT&=~FM1_LCD_CLK;
+    }
+    return r;
+}
+static void sd_bus_delay_ms(unsigned ms) { fm1_delay_ms(ms); }
+static void sd_bus_feed(void) { fm1_wdt_feed(); }
+static void sd_bus_finish(void)
+{
+    /* Protocol has already clocked a release byte with the card deselected.
+     * Keep D/C as input until the LCD HAL takes it back after this delay. */
+    FM1_LCD_PC_OUT &= ~(FM1_LCD_CS|FM1_LCD_CLK);
+    FM1_LCD_PC_OUT |= FM1_LCD_DC|FM1_LCD_DO;
+    fm1_delay_us(200);
+}
