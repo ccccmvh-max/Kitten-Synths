@@ -16,7 +16,7 @@ jobs:
     env:
       FM1_IDENTITY: FM-1_969
       KITTEN_ART: ${{ github.workspace }}/splashes y logos
-      VERSION: 2.8-kitten128sd13-${{ matrix.mode }}
+      VERSION: 2.8-kitten128sd13${{ matrix.mode }}
       MODE: ${{ matrix.mode }}
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
