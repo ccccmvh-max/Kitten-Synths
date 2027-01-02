@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * V21: FAT32, exact root TEST.WAV, bounded sequential playback.
+ * V22: FAT32, exact root TEST.WAV, bounded sequential playback.
  * No writes, boot audio only; uses one existing 512-byte sector buffer.
  */
 enum { FAT_NONE, FAT_OK, FAT_IO, FAT_INVALID, FAT_EXFAT };
@@ -39,19 +39,51 @@ static volatile uint32_t wav_phase,wav_step;
 static const uint16_t key_steps[27]={7298,7732,8192,8679,9195,9742,10321,10935,11585,12274,13004,13777,14596,15464,16384,17358,18390,19484,20643,21870,23170,24548,26008,27554,29193,30929,32768};
 static uint32_t wav_hits;
 #endif
+/* State 2 renders a short tail while main refills the ring.
+ * Main and the audio ISR run on the same core. The ISR alone updates
+ * last_out. No waiting for release on the key-to-key path. */
+static volatile int32_t last_out,tail_base;
+static volatile uint32_t tail_left,attack;
+static void wav_release(void){
+    if(wav_active){
+        wav_active=2;
+    }
+}
+static void wav_stop(void){
+    if(!last_out && !tail_left && wav_rd==wav_wr){wav_active=0;return;}
+    wav_release();
+    uint32_t t=sd_bus_ticks();
+    while(wav_active==2 && sd_bus_ticks()-t<480000u)sd_bus_feed();
+    wav_active=0;
+}
 static void wav_output(int32_t *out,uint32_t n){
     uint32_t r=wav_rd,phase=wav_phase,step=wav_step;
+    uint32_t a=attack;
+    if(wav_active>=2 && !tail_left){
+        tail_base=last_out;tail_left=128;
+
+    }
     for(uint32_t i=0;i<n;i++){
         int32_t x=0;
-        if(r!=wav_wr){
+        if(tail_left){
+            uint32_t left=tail_left-1;
+            x=(tail_base*(int32_t)left)>>7;
+            tail_left=left;
+            if(!left)wav_active=(wav_active==3);
+        }else if(wav_active==1 && r!=wav_wr){
             x=(int32_t)wav_pcm[r&1023u]*32;
+            if(a<64)a++;
+            uint32_t gain=wav_goal-r;
+            if(gain>a)gain=a;
+            x=(x*(int32_t)gain)>>6;
             phase+=step;
             r+=phase>>16;phase&=65535u;wav_empty=0;
-        }else if(r<wav_goal && !wav_empty){
-            wav_gaps++; wav_empty=1;
+        }else if(wav_active==1 && r<wav_goal && !wav_empty){
+            wav_gaps++; wav_empty=1;a=0;
         }
         out[2*i]=out[2*i+1]=x;
     }
+    last_out=out[n*2-1];attack=a;
     wav_phase=phase;wav_rd=r;
 }
 static int wav_push(const uint8_t *p,uint32_t bytes){
@@ -63,7 +95,12 @@ static int wav_push(const uint8_t *p,uint32_t bytes){
     for(unsigned i=0;i<bytes;i+=2)
         wav_pcm[w++&1023u]=(int16_t)fat_u16(p+i);
     wav_wr=w;
-    if(w>=768u || w==wav_goal)wav_active=1;
+    if(w>=768u || w==wav_goal){
+        if(wav_active>=2){
+            /* Even if refill beat the next ISR, preserve the old tail. */
+            wav_active=3;
+        }else wav_active=1;
+    }
     return 1;
 }
 #ifdef SD_KEYS
@@ -176,7 +213,7 @@ wait_key:
         keys=fm1_input_note_edges()&0x7ffffffu;
     }while(!keys);
 restart_key:
-    wav_active=0;
+    wav_release();
     unsigned k=0;
     while(keys>>=1)k++;
     wav_step=key_steps[k];wav_hits++;
@@ -189,7 +226,7 @@ restart_key:
     /* Brent cycle detection plus immediate check for return to start. */
     uint32_t anchor=cluster, span=1, dist=0;
 #ifdef SDPROBE19_TARGET
-    wav_active=0;wav_wr=wav_rd=wav_phase=wav_empty=0;
+    attack=0;wav_wr=wav_rd=wav_phase=wav_empty=0;
     wav_goal=(target-44u)/2u;
 #endif
     sd_fast=1;
@@ -207,7 +244,7 @@ restart_key:
 #endif
             wav_bytes+=take;
 #ifdef SD_KEYS
-            if(fm1_input_edges(0)){wav_active=0;sd_fast=0;return;}
+            if(fm1_input_edges(0)){wav_stop();sd_fast=0;return;}
             keys=fm1_input_note_edges()&0x7ffffffu;
             if(keys)goto restart_key;
 #endif
@@ -226,11 +263,11 @@ done:
         int result=wav_drain();
 #ifdef SD_KEYS
         if(result==3){keys=queued_key;goto restart_key;}
-        if(result==2){wav_active=0;sd_fast=0;return;}
+        if(result==2){wav_stop();sd_fast=0;return;}
 #endif
         if(!result)wav_state=WAV_AUDIO;
     }
-    wav_active=0;
+    wav_stop();
 #endif
     wav_ms=(sd_bus_ticks()-start_ticks)/24000u;
     sd_fast=0;
