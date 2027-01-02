@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * V19: FAT32, exact root TEST.WAV, bounded sequential playback.
- * No writes, no audio output; uses one existing 512-byte sector buffer.
+ * V20: FAT32, exact root TEST.WAV, bounded sequential playback.
+ * No writes, boot audio only; uses one existing 512-byte sector buffer.
  */
 enum { FAT_NONE, FAT_OK, FAT_IO, FAT_INVALID, FAT_EXFAT };
 enum { WAV_NONE, WAV_OK, WAV_IO, WAV_FORMAT, WAV_CHAIN, WAV_LIMIT, WAV_AUDIO };
@@ -151,9 +151,9 @@ found:
     if(read_size<46){wav_state=WAV_FORMAT;return;}
     if(read_cl<2 || read_cl>=cl_count+2u){wav_state=WAV_CHAIN;return;}
     cluster=read_cl;
-    uint32_t target=read_size<65536u?read_size:65536u;
-    uint32_t visited[128];
-    unsigned nvisited=0;
+    uint32_t target=read_size<1323044u?read_size:1323044u;
+    /* Brent cycle detection plus immediate check for return to start. */
+    uint32_t anchor=cluster, span=1, dist=0;
 #ifdef SDPROBE19_TARGET
     wav_active=0;wav_wr=wav_rd=wav_gaps=wav_empty=0;
     wav_goal=(target-44u)/2u;
@@ -161,9 +161,6 @@ found:
     sd_fast=1;
     uint32_t start_ticks=sd_bus_ticks();
     while(wav_bytes<target){
-        for(unsigned i=0;i<nvisited;i++)if(visited[i]==cluster){wav_state=WAV_CHAIN;goto done;}
-        if(nvisited>=128){wav_state=WAV_CHAIN;goto done;}
-        visited[nvisited++]=cluster;
         uint32_t lba=data_lba+(cluster-2)*spc;
         for(unsigned s=0;s<spc && wav_bytes<target;s++){
             if(sd_read_sector(lba+s)!=SD_PROBE_OK){wav_state=WAV_IO;goto done;}
@@ -180,6 +177,8 @@ found:
         if(sd_read_sector(fat_lba+cluster/128u)!=SD_PROBE_OK){wav_state=WAV_IO;break;}
         uint32_t next=fat_u32(p+(cluster%128u)*4u)&0x0fffffffu;
         if(next<2 || next>=cl_count+2u || next==cluster){wav_state=WAV_CHAIN;break;}
+        if(next==read_cl || next==anchor){wav_state=WAV_CHAIN;break;}
+        if(++dist==span){anchor=next;span*=2;dist=0;}
         cluster=next;
     }
 done:
