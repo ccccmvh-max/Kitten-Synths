@@ -46,7 +46,7 @@ static int sd_read_sector(uint32_t lba){
     }
     return 0;
 }
-#include "sdprobe19_fat.h"
+#include <sdprobe19_fat.h>
 int main(void){
     for(spc=8;spc<=64;spc*=2)for(chosen=0;chosen<9;chosen++)for(fault=0;fault<7;fault++){
         reads=0;fat_reset();sd25_mode=chosen+2;assert(sd_read_sector(0)==SD_PROBE_OK);fat_probe();
