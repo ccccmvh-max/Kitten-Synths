@@ -281,15 +281,21 @@ jobs:
         run: |
           set -euo pipefail
           cd sloop
-          if ! sh build.sh --release "$VERSION" 2>&1 | tee ../build.log; then
+          # Optimize non-realtime SD and recovery transport code; leave audio and USB editor unchanged.
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          import re
+          for name in ['sdprobe19_fat.h','sdprobe19_protocol.h','sd25_write.h','ota.c','recovery.c']:
+              p=Path('firmware/src')/name
+              s=p.read_text()
+              s=re.sub(r'(?m)^static (void|int|uint8_t|uint16_t|uint32_t|int32_t) (\w+\()',r'__attribute__((minsize)) static \1 \2',s)
+              p.write_text(s)
+          PYCODE
+          echo 'SD26: text splash and no decorative parameter icons (as in V25)' > ../icon-fallback.log
+          if ! FELUCCA_LOGO_TEXT=1 FELUCCA_ICONS=0 sh build.sh --release "$VERSION" 2>&1 | tee ../build.log; then
             grep -Ei 'overflow|exceeds the app slot|will not fit' ../build.log
-            echo 'SD25: omit decorative parameter icons to recover flash space' | tee ../icon-fallback.log
-            if ! FELUCCA_ICONS=0 sh build.sh --release "$VERSION" 2>&1 | tee -a ../build.log; then
-              grep -Ei 'overflow|exceeds the app slot|will not fit' ../build.log
-              echo 'SD26: retain five useful visualizers; omit seven decorative animations' | tee -a ../icon-fallback.log
-              python3 ../tools/sd26_visuals.py
-              FELUCCA_ICONS=0 sh build.sh --release "$VERSION" 2>&1 | tee -a ../build.log
-            fi
+            echo 'SD26: omit unused physical TRS MIDI input; USB editor and audio retained' | tee -a ../icon-fallback.log
+            FELUCCA_LOGO_TEXT=1 FELUCCA_ICONS=0 FELUCCA_UART=0 sh build.sh --release "$VERSION" 2>&1 | tee -a ../build.log
           fi
           python3 -c "from pathlib import Path; n=Path('build/felucca.bin').stat().st_size; print('FLASH: %d bytes; free %d bytes' % (n,581564-n)); assert n<=581564"
           test -s "build/felucca-$VERSION.fwsc"
