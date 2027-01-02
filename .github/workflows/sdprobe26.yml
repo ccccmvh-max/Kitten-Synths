@@ -2,7 +2,7 @@ name: Kitten V26 SD complete project
 on:
   push:
     branches: [kitten-128-sd-v26-song]
-    paths: ['tools/sdprobe19*', '.github/workflows/sdprobe26.yml']
+    paths: ['tools/sdprobe19*', 'tools/apply26.py', 'tools/sd26*', '.github/workflows/sdprobe26.yml']
   workflow_dispatch:
 permissions:
   contents: read
