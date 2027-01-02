@@ -1,0 +1,153 @@
+name: Kitten V16 SD command diagnostics
+on:
+  push:
+    branches: [kitten-128-sd-v16]
+    paths: ['tools/sdprobe16*', '.github/workflows/sdprobe16.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    env:
+      FM1_IDENTITY: FM-1_969
+      KITTEN_ART: ${{ github.workspace }}/splashes y logos
+      VERSION: 2.8-kitten128sd16
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pillow fonttools 'numpy<2' scipy soundfile
+      - name: Reconstruct confirmed November 22 source and apply only new changes
+        run: |
+          set -euo pipefail
+          git clone https://github.com/isod89/sloop-fm1.git sloop
+          git -C sloop checkout ec9e53721cc576816a5750220391f2d0217c01cb
+          (cd sloop; for p in ../muug.patch ../fix-*.patch; do git apply --index "$p"; done)
+          python3 tools/fix26_live_sections.py sloop
+          python3 tools/kitten_128_preview.py sloop
+          python3 tools/kitten_acoustic_v02.py sloop
+      - name: Measure V02 and build verified recorded instrument bank
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p sloop/build/gen
+          (cd sloop; python3 tools/gen_samples.py build/gen/v02-original.h)
+          python3 tools/acoustic8.py prepare sloop sloop/build/gen/v02-original.h
+          (cd sloop; python3 tools/gen_samples.py build/gen/felucca_samples.h)
+          python3 tools/acoustic8.py verify sloop sloop/build/gen/v02-original.h sloop/build/gen/felucca_samples.h | tee sample-audit.log
+      - name: Correct presets and group browsers without changing sample or preset IDs
+        run: |
+          python3 tools/kitten_presets_v04.py sloop
+          python3 tools/fav30.py sloop
+          python3 tools/retro80.py sloop
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('sloop/firmware/src/ui.c')
+          s=p.read_text()
+          i=s.index('    fm6_track_loaded(t);',s.index('static void apply_preset_to('))
+          p.write_text(s[:i]+'    t->p[P_VOICE] = V_POLY;\n'+s[i:])
+          PY
+          python3 tools/memory7.py sloop
+          python3 tools/acoustic8_labels.py sloop
+          python3 tools/auto9.py
+          python3 tools/mix10.py
+          python3 - <<'PY'
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          from pathlib import Path
+          p = Path("sloop/firmware/src/splash.c")
+          old = p.read_bytes()
+          stamp = datetime.now(ZoneInfo("Atlantic/Canary")).strftime("%d-%m-%Y")
+          assert old.count(b'19-12-2026') == 1
+          p.write_bytes(old.replace(b'19-12-2026', stamp.encode('ascii')))
+          assert p.read_bytes().replace(stamp.encode('ascii'), b'19-12-2026') == old
+          print("Splash date:", stamp)
+          PY
+          sed -i 's/V10 MIXER 6/V11 POLY/g' sloop/firmware/src/splash.c
+          sed -i 's/st.p\[37\] = pr.mono ? 2 : 0;/st.p[37] = 0;/' sloop/web/editor.html
+          sed -i '/assert(n==NBANK);/a\    for(i=0;i<NBANK;i++){TSEL->p[P_VOICE]=V_MONO; apply_preset(i); assert(TSEL->p[P_VOICE]==V_POLY);} printf("POLY %u presets PASS\\n",(unsigned)NBANK);' tools/acoustic8_test.c
+          cp tools/acoustic8_test.c sloop/tests/kitten_presets_v04_test.c
+      - name: Apply and test the read-only SD diagnostic
+        run: |
+          set -euo pipefail
+          python3 tools/sdprobe16_apply.py sloop
+          python3 tools/sdprobe16_gpio_test.py sloop | tee gpio-test.log
+          cc -std=c99 -O2 -Wall -Wextra -Werror tools/sdprobe16_test.c -o /tmp/sdprobe16_test
+          /tmp/sdprobe16_test | tee sdprobe-test.log
+      - name: Test patterns, previews, storage and audio
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd sloop
+          mkdir -p build/gen
+          python3 tools/gen_tables.py build/gen/felucca_tables.h
+          python3 tools/gen_fm6_patches.py build/gen/felucca_fm6.h
+          python3 tools/gen_samples.py build/gen/felucca_samples.h
+          python3 tools/gen_drumkits.py build/gen/felucca_drumkits.h
+          python3 tools/gen_font.py build/gen/felucca_font.h
+          python3 tools/gen_icons.py build/gen/felucca_icons.h
+          python3 tools/gen_logo.py build/gen/sloop_logo.h
+          for t in kitten_presets_v04_test acoustic_only_test preview128_test project_test storage_test kitten_store_test song_audio_test drum2_test lite_part_test mix_split_test slicer_test; do
+            cc -O2 -w -Ibuild/gen -Ifirmware/src -o build/$t tests/$t.c -lm -pthread
+            build/$t | tee -a ../regression.log
+          done
+      - name: Fetch target compiler and packaging SDK
+        run: |
+          set -euo pipefail
+          cd sloop
+          sh tools/get_toolchain.sh
+          for attempt in 1 2 3; do
+            if git -c http.version=HTTP/1.1 clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"; then break; fi
+            rm -rf "$HOME/fw-AC79_AIoT_SDK"
+            test "$attempt" -lt 3 || exit 1
+            sleep 3
+          done
+      - name: Compile and validate memory
+        run: |
+          set -euo pipefail
+          cd sloop
+          if ! sh build.sh --release "$VERSION" 2>&1 | tee ../build.log; then
+            grep -Ei 'overflow|exceeds the app slot|will not fit' ../build.log
+            echo 'SD16: omit decorative parameter icons to recover flash space' | tee ../icon-fallback.log
+            FELUCCA_ICONS=0 sh build.sh --release "$VERSION" 2>&1 | tee -a ../build.log
+          fi
+          python3 -c "from pathlib import Path; n=Path('build/felucca.bin').stat().st_size; print('FLASH: %d bytes; free %d bytes' % (n,581564-n)); assert n<=581564"
+          test -s "build/felucca-$VERSION.fwsc"
+          mkdir -p ../candidate
+          cp "build/felucca-$VERSION.fwsc" ../candidate/Kitten-FM1-128-240x320-SD-V16.fwsc
+          cp web/editor.html ../candidate/Kitten-FM1-Editor-Windows-V11-Poly.html
+          cp build/v03-sample-audit.json assets/samples-cc0/V03_CREDITS.txt ../sample-audit.log ../candidate/
+          cp LICENSE ../build.log ../regression.log ../sdprobe-test.log ../gpio-test.log ../candidate/
+          if [ -f ../icon-fallback.log ]; then cp ../icon-fallback.log ../candidate/; fi
+          cd ../candidate
+          sha256sum *.fwsc > SHA256SUMS.txt
+          printf '%s\n' 'V16 experimental guarded SD: LCD CS edges retained; PC8 is high impedance when LCD is deselected and SD selected; 20 us guard before driving PC8. A 1k series resistor at SD MISO and a verified 3.3V supply and CS inverter are required. No automatic SD init. First flash/test with NO CARD, verify splash, menu, then OCT+ at next splash; expect SD: NO RESPONSE. Only after those tests and electrical checks, power off, insert disposable empty card, cold boot, OCT+ to probe. If display fails, supply drops, or device heats, switch off and remove card. No hot plug. No FAT or sample streaming; read-only sector test. Not physically tested. Keep V14 and V13 SAFE.' > README.txt
+          mkdir -p fuentes/tools fuentes/.github/workflows
+          cp ../tools/sdprobe16* fuentes/tools/
+          cp ../.github/workflows/sdprobe16.yml fuentes/.github/workflows/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kitten-FM1-128-240x320-SD-V16
+          path: candidate/
+          if-no-files-found: error
+      - name: Diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kitten-128-sd16-diagnostics
+          path: |
+            build.log
+            regression.log
+            sample-audit.log
+            sdprobe-test.log
+            gpio-test.log
+            icon-fallback.log
+            sloop/build/v03-sample-audit.json
+          if-no-files-found: warn
+
+
+
