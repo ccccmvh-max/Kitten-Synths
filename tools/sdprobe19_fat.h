@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * V20: FAT32, exact root TEST.WAV, bounded sequential playback.
+ * V21: FAT32, exact root TEST.WAV, bounded sequential playback.
  * No writes, boot audio only; uses one existing 512-byte sector buffer.
  */
 enum { FAT_NONE, FAT_OK, FAT_IO, FAT_INVALID, FAT_EXFAT };
@@ -34,19 +34,25 @@ static int wav_tag(const uint8_t *p,const char *s) {
  * Volatile sample slots published before index. No SD or waits in ISR. */
 static volatile int16_t wav_pcm[1024];
 static volatile uint32_t wav_wr,wav_rd,wav_active,wav_gaps,wav_empty,wav_goal;
+static volatile uint32_t wav_phase,wav_step;
+#ifdef SD_KEYS
+static const uint16_t key_steps[27]={7298,7732,8192,8679,9195,9742,10321,10935,11585,12274,13004,13777,14596,15464,16384,17358,18390,19484,20643,21870,23170,24548,26008,27554,29193,30929,32768};
+static uint32_t wav_hits;
+#endif
 static void wav_output(int32_t *out,uint32_t n){
-    uint32_t r=wav_rd;
-    for(uint32_t i=0;i<n;i+=2){
+    uint32_t r=wav_rd,phase=wav_phase,step=wav_step;
+    for(uint32_t i=0;i<n;i++){
         int32_t x=0;
         if(r!=wav_wr){
             x=(int32_t)wav_pcm[r&1023u]*32;
-            r++; wav_empty=0;
+            phase+=step;
+            r+=phase>>16;phase&=65535u;wav_empty=0;
         }else if(r<wav_goal && !wav_empty){
             wav_gaps++; wav_empty=1;
         }
-        out[2*i]=out[2*i+1]=out[2*i+2]=out[2*i+3]=x;
+        out[2*i]=out[2*i+1]=x;
     }
-    wav_rd=r;
+    wav_phase=phase;wav_rd=r;
 }
 static int wav_push(const uint8_t *p,uint32_t bytes){
     uint32_t t=sd_bus_ticks(),w=wav_wr;
@@ -60,9 +66,17 @@ static int wav_push(const uint8_t *p,uint32_t bytes){
     if(w>=768u || w==wav_goal)wav_active=1;
     return 1;
 }
+#ifdef SD_KEYS
+static uint32_t queued_key;
+#endif
 static int wav_drain(void){
     uint32_t t=sd_bus_ticks();
     while(wav_rd!=wav_wr){
+#ifdef SD_KEYS
+        if(fm1_input_edges(0))return 2;
+        queued_key=fm1_input_note_edges()&0x7ffffffu;
+        if(queued_key)return 3;
+#endif
         sd_bus_feed();
         if(sd_bus_ticks()-t>12000000u)return 0;
     }
@@ -150,12 +164,32 @@ static void fat_probe(void) {
 found:
     if(read_size<46){wav_state=WAV_FORMAT;return;}
     if(read_cl<2 || read_cl>=cl_count+2u){wav_state=WAV_CHAIN;return;}
+#ifdef SD_KEYS
+    uint32_t keys;
+    wav_hits=wav_gaps=0;
+    wav_state=WAV_OK;
+wait_key:
+    wav_active=0;
+    do{
+        sd_bus_feed();
+        if(fm1_input_edges(0))return;
+        keys=fm1_input_note_edges()&0x7ffffffu;
+    }while(!keys);
+restart_key:
+    wav_active=0;
+    unsigned k=0;
+    while(keys>>=1)k++;
+    wav_step=key_steps[k];wav_hits++;
+    wav_bytes=0;
+#elif defined(SDPROBE19_TARGET)
+    wav_step=32768;wav_gaps=0;
+#endif
     cluster=read_cl;
     uint32_t target=read_size<1323044u?read_size:1323044u;
     /* Brent cycle detection plus immediate check for return to start. */
     uint32_t anchor=cluster, span=1, dist=0;
 #ifdef SDPROBE19_TARGET
-    wav_active=0;wav_wr=wav_rd=wav_gaps=wav_empty=0;
+    wav_active=0;wav_wr=wav_rd=wav_phase=wav_empty=0;
     wav_goal=(target-44u)/2u;
 #endif
     sd_fast=1;
@@ -172,6 +206,11 @@ found:
             if(!wav_push(p+skip,take-skip)){wav_state=WAV_AUDIO;goto done;}
 #endif
             wav_bytes+=take;
+#ifdef SD_KEYS
+            if(fm1_input_edges(0)){wav_active=0;sd_fast=0;return;}
+            keys=fm1_input_note_edges()&0x7ffffffu;
+            if(keys)goto restart_key;
+#endif
         }
         if(wav_bytes==target){wav_state=WAV_OK;break;}
         if(sd_read_sector(fat_lba+cluster/128u)!=SD_PROBE_OK){wav_state=WAV_IO;break;}
@@ -183,9 +222,19 @@ found:
     }
 done:
 #ifdef SDPROBE19_TARGET
-    if(wav_state==WAV_OK && !wav_drain())wav_state=WAV_AUDIO;
+    if(wav_state==WAV_OK){
+        int result=wav_drain();
+#ifdef SD_KEYS
+        if(result==3){keys=queued_key;goto restart_key;}
+        if(result==2){wav_active=0;sd_fast=0;return;}
+#endif
+        if(!result)wav_state=WAV_AUDIO;
+    }
     wav_active=0;
 #endif
     wav_ms=(sd_bus_ticks()-start_ticks)/24000u;
     sd_fast=0;
+#ifdef SD_KEYS
+    if(wav_state==WAV_OK)goto wait_key;
+#endif
 }
