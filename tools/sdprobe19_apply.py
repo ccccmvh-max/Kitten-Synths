@@ -57,7 +57,7 @@ p='firmware/src/lcd.c'
 edit(p,'static uint8_t lcd_small[64];',
        '#include "fm1_sdprobe_hw.h"\n#define SD_KEYS 1\n#define SDPROBE19_TARGET 1\n#include "sdprobe19_protocol.h"\nstatic uint8_t lcd_small[64];')
 # LCD initialization stays unchanged: no SD call in lcd_init().
-edit(splash,'"V11 POLY"','"V21 KEYS"')
+edit(splash,'"V11 POLY"','"V22 KEYS"')
 edit(splash,'"240x320 / NO BT"','"SD: SIN PROBAR"')
 edit(splash,'"PULSA UN BOTON"','"OCT+ SD / OTRO SEGUIR"')
 p='firmware/src/main.c'
@@ -85,7 +85,7 @@ edit(p,'        fm1_input_note_edges();\n    }\n    lcd_fill(0, 0, 240, 240, C_B
             lcd_fill(0,0,240,240,C_BLACK);
             if(sd_result==SD_PROBE_OK) {
                 char count[24]="TECLAS: ", gaps[24]="CORTES: ";
-                draw_text_box(0,30,240,&FONT_S,"V21 TEST.WAV",C_WHITE,1);
+                draw_text_box(0,30,240,&FONT_S,"V22 TEST.WAV",C_WHITE,1);
                 draw_text_box(0,66,240,&FONT_S,
                     fat_state!=FAT_OK?"FAT32 FAIL":
                     wav_state==WAV_OK?"SD KEYS":
@@ -115,7 +115,7 @@ edit(p,'        fm1_input_note_edges();\n    }\n    lcd_fill(0, 0, 240, 240, C_B
         }
     }
     lcd_fill(0, 0, 240, 240, C_BLACK);''')
-print('V21 SD WAV playback')
+print('V22 SD WAV playback')
 
 edit('firmware/src/audio.c','        if (shed_req) {','''#ifdef SDPROBE19_TARGET
         if(wav_active){
