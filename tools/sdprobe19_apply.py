@@ -57,7 +57,7 @@ p='firmware/src/lcd.c'
 edit(p,'static uint8_t lcd_small[64];',
        '#include "fm1_sdprobe_hw.h"\n#define SDPROBE19_TARGET 1\n#include "sdprobe19_protocol.h"\nstatic uint8_t lcd_small[64];')
 # LCD initialization stays unchanged: no SD call in lcd_init().
-edit(splash,'"V11 POLY"','"V19 PLAY"')
+edit(splash,'"V11 POLY"','"V20 PLAY"')
 edit(splash,'"240x320 / NO BT"','"SD: SIN PROBAR"')
 edit(splash,'"PULSA UN BOTON"','"OCT+ SD / OTRO SEGUIR"')
 p='firmware/src/main.c'
@@ -74,7 +74,7 @@ edit(p,'        fm1_input_note_edges();\n    }\n    lcd_fill(0, 0, 240, 240, C_B
             char sd_dataline[]="DATA: 00 00";
             const char *sd_hex="0123456789ABCDEF";
             lcd_fill(0, 0, 240, 240, C_BLACK);
-            draw_text_box(0,96,240,&FONT_S,"V19 SD PLAY...",C_WHITE,1);
+            draw_text_box(0,96,240,&FONT_S,"V20 SD PLAY...",C_WHITE,1);
             lcd_sync();
             sd_result = sd_probe_boot();
             /* The shared clocks may have disturbed the LCD command parser.
@@ -86,7 +86,7 @@ edit(p,'        fm1_input_note_edges();\n    }\n    lcd_fill(0, 0, 240, 240, C_B
             lcd_fill(0,0,240,240,C_BLACK);
             if(sd_result==SD_PROBE_OK) {
                 char count[24]="BYTES: ", gaps[24]="CORTES: ";
-                draw_text_box(0,30,240,&FONT_S,"V19 TEST.WAV",C_WHITE,1);
+                draw_text_box(0,30,240,&FONT_S,"V20 TEST.WAV",C_WHITE,1);
                 draw_text_box(0,66,240,&FONT_S,
                     fat_state!=FAT_OK?"FAT32 FAIL":
                     wav_state==WAV_OK?"PLAY OK":
@@ -126,7 +126,7 @@ edit(p,'        fm1_input_note_edges();\n    }\n    lcd_fill(0, 0, 240, 240, C_B
         }
     }
     lcd_fill(0, 0, 240, 240, C_BLACK);''')
-print('V19 SD WAV playback')
+print('V20 SD WAV playback')
 
 edit('firmware/src/audio.c','        if (shed_req) {','''#ifdef SDPROBE19_TARGET
         if(wav_active){
