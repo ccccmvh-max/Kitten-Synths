@@ -114,6 +114,7 @@ found:
     uint32_t target=read_size<65536u?read_size:65536u;
     uint32_t visited[128];
     unsigned nvisited=0;
+    sd_fast=1;
     uint32_t start_ticks=sd_bus_ticks();
     while(wav_bytes<target){
         for(unsigned i=0;i<nvisited;i++)if(visited[i]==cluster){wav_state=WAV_CHAIN;goto done;}
@@ -136,4 +137,5 @@ done:
     /* TIMER4 is 24MHz, modular difference works across a single wrap.
      * With 128 sectors and bounded retries the successful run is <179s. */
     wav_ms=(sd_bus_ticks()-start_ticks)/24000u;
+    sd_fast=0;
 }

@@ -57,7 +57,7 @@ p='firmware/src/lcd.c'
 edit(p,'static uint8_t lcd_small[64];',
        '#include "fm1_sdprobe_hw.h"\n#include "sdprobe18_protocol.h"\n#define SDPROBE18_TARGET 1\nstatic uint8_t lcd_small[64];')
 # LCD initialization stays unchanged: no SD call in lcd_init().
-edit(splash,'"V11 POLY"','"V18 WAV"')
+edit(splash,'"V11 POLY"','"V18 FAST"')
 edit(splash,'"240x320 / NO BT"','"SD: SIN PROBAR"')
 edit(splash,'"PULSA UN BOTON"','"OCT+ SD / OTRO SEGUIR"')
 p='firmware/src/main.c'
@@ -92,7 +92,7 @@ edit(p,'        fm1_input_note_edges();\n    }\n    lcd_fill(0, 0, 240, 240, C_B
                     fat_state==FAT_EXFAT ? "EXFAT - NO SOPORTADO" :
                     fat_state==FAT_IO ? "FAT: READ FAIL" : "FAT32 NO DETECTADO",C_WHITE,1);
                 if(fat_state==FAT_OK){
-                    draw_text_box(0,60,240,&FONT_S,"TEST.WAV",C_WHITE,1);
+                    draw_text_box(0,60,240,&FONT_S,"TEST.WAV FAST",C_WHITE,1);
                     draw_text_box(0,82,240,&FONT_S,
                         wav_state==WAV_OK?"WAV READ OK":
                         wav_state==WAV_IO?"WAV READ FAIL":

@@ -1,7 +1,7 @@
-name: Kitten V18 FAT32 WAV benchmark
+name: Kitten V18 Fast FAT32 WAV benchmark
 on:
   push:
-    branches: [kitten-128-sd-v18]
+    branches: [kitten-128-sd-v18-fast]
     paths: ['tools/sdprobe18*', '.github/workflows/sdprobe18.yml']
   workflow_dispatch:
 permissions:
@@ -12,7 +12,7 @@ jobs:
     env:
       FM1_IDENTITY: FM-1_969
       KITTEN_ART: ${{ github.workspace }}/splashes y logos
-      VERSION: 2.8-kitten128sd18
+      VERSION: 2.8-kitten128sd18f
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
     steps:
@@ -120,20 +120,20 @@ jobs:
           python3 -c "from pathlib import Path; n=Path('build/felucca.bin').stat().st_size; print('FLASH: %d bytes; free %d bytes' % (n,581564-n)); assert n<=581564"
           test -s "build/felucca-$VERSION.fwsc"
           mkdir -p ../candidate
-          cp "build/felucca-$VERSION.fwsc" ../candidate/Kitten-FM1-128-240x320-SD-V18.fwsc
+          cp "build/felucca-$VERSION.fwsc" ../candidate/Kitten-FM1-128-240x320-SD-V18-Fast.fwsc
           cp web/editor.html ../candidate/Kitten-FM1-Editor-Windows-V11-Poly.html
           cp build/v03-sample-audit.json assets/samples-cc0/V03_CREDITS.txt ../sample-audit.log ../candidate/
           cp LICENSE ../build.log ../regression.log ../sdprobe-test.log ../gpio-test.log ../fat-test.log ../candidate/
           if [ -f ../icon-fallback.log ]; then cp ../icon-fallback.log ../candidate/; fi
           cd ../candidate
           sha256sum *.fwsc > SHA256SUMS.txt
-          printf '%s\n' 'V18 FAT32 WAV benchmark. V17 hardware unchanged. OCT+ at splash invokes read-only test of TEST.WAV in FAT32 root; reads up to 65536 bytes, CRC per sector, displays rate and elapsed time. No writes or streaming. Keep V17.' > README.txt
+          printf '%s\n' 'V18 Fast FAT32 WAV benchmark. V17 hardware unchanged. OCT+ at splash invokes read-only test of TEST.WAV in FAT32 root; reads up to 65536 bytes, CRC per sector, displays rate and elapsed time. No writes or streaming. Keep V17.' > README.txt
           mkdir -p fuentes/tools fuentes/.github/workflows
           cp ../tools/sdprobe18* fuentes/tools/
           cp ../.github/workflows/sdprobe18.yml fuentes/.github/workflows/
       - uses: actions/upload-artifact@v4
         with:
-          name: Kitten-FM1-128-240x320-SD-V18
+          name: Kitten-FM1-128-240x320-SD-V18-Fast
           path: candidate/
           if-no-files-found: error
       - name: Diagnostics

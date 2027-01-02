@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <string.h>
 enum { SD_PROBE_NO_RESPONSE, SD_PROBE_INIT_FAIL, SD_PROBE_READ_FAIL, SD_PROBE_CRC_FAIL, SD_PROBE_OK };
+static uint8_t sd_fast;
 static uint8_t sd_sector[512];
 static unsigned mode,reads,datasecs;
 static uint32_t ticks;
@@ -55,7 +56,7 @@ static uint8_t sd_read_sector(uint32_t lba){
     if(lba>=data){
         uint32_t cl=(lba-data)/8+2;
         assert(cl>=4 && (cl-4)%6==0);
-        ++datasecs;
+        assert(sd_fast);++datasecs;
         if(mode==5&&datasecs==17)return SD_PROBE_CRC_FAIL;
         if(mode==8&&datasecs==1)return SD_PROBE_READ_FAIL;
         if(datasecs==1)header();
@@ -67,7 +68,7 @@ static uint8_t sd_read_sector(uint32_t lba){
 int main(void){
     for(mode=0;mode<13;mode++){
         reads=datasecs=0;ticks=0xff000000u;fat_reset();
-        assert(sd_read_sector(0)==SD_PROBE_OK);fat_probe();
+        assert(sd_read_sector(0)==SD_PROBE_OK);fat_probe();assert(!sd_fast);
         if(mode==0||mode==1||mode==10||mode==11){
             assert(fat_state==FAT_OK&&wav_state==WAV_OK&&wav_rate==22050);
             assert(wav_bytes==(mode==10?1000:65536));

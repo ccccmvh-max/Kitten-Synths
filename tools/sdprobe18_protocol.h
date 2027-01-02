@@ -44,6 +44,7 @@ static uint16_t sd_crc16(uint16_t crc, uint8_t v)
         crc=(uint16_t)((crc << 1) ^ ((crc & 0x8000u) ? 0x1021u : 0));
     return crc;
 }
+static uint8_t sd_fast;
 static uint8_t sd_sector[512], sd_block_address;
 static uint8_t sd_read_sector(uint32_t lba)
 {
@@ -60,7 +61,7 @@ static uint8_t sd_read_sector(uint32_t lba)
     if(r!=0xfe)goto out;
     for(unsigned i=0;i<512;i++){
         if(!(i&63u))sd_bus_feed();
-        sd_sector[i]=sd_bus_byte(0xff);
+        sd_sector[i]=sd_fast ? sd_receive_fast() : sd_bus_byte(0xff);
         crc=sd_crc16(crc,sd_sector[i]);
     }
     got=(uint16_t)sd_bus_byte(0xff)<<8;
@@ -79,6 +80,7 @@ static uint8_t sd_probe_boot(void)
 {
     uint8_t result = SD_PROBE_NO_RESPONSE, r = 0xff, version2 = 0, ccs=0;
     unsigned i;
+    sd_fast=0;
     fat_reset();
     sd_bus_start();
     for (i=0;i<16;i++) (void)sd_bus_byte(0xff); /* 128 clocks, CS inactive */

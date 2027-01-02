@@ -10,6 +10,8 @@ static void sd_bus_delay_ms(unsigned ms) {(void)ms;}
 static void sd_bus_feed(void) {}
 static uint32_t sd_bus_ticks(void) {return 0;}
 static void sd_bus_finish(void);
+static unsigned fast_calls;
+static uint8_t sd_receive_fast(void){fast_calls++;return sd_bus_byte(0xff);}
 #include "sdprobe18_protocol.h"
 static unsigned sel, initial, n, pos, len, mode, acmd, app, done, reads;
 static uint8_t cmd[6], buf[520];
@@ -64,6 +66,7 @@ int main(void) {
     const unsigned r1[]={0,255,0,0,1,0,1,5,0,4,0,255};
     for(mode=0;mode<12;mode++){
         uint8_t got=sd_probe_boot();
+        assert(!sd_fast);
         assert(got==expect[mode] && done);
         assert(reads==(mode==0||mode==2||mode==3||mode==5||mode==10));
         assert(sd_trace_cmd==command[mode] && sd_trace_r1==r1[mode]);
@@ -71,4 +74,10 @@ int main(void) {
         if(mode==6)assert(sd_trace_b==0xbb);
         printf("case %u status %u CMD%02u R1=%02X DATA %02X %02X PASS\n",mode,got,sd_trace_cmd,sd_trace_r1,sd_trace_a,sd_trace_b);
     }
+
+    mode=0;sd_bus_start();initial=16;sd_fast=1;
+    assert(sd_read_sector(0)==SD_PROBE_OK && fast_calls==512);
+    mode=2;
+    assert(sd_read_sector(0)==SD_PROBE_CRC_FAIL && fast_calls==1024);
+    puts("Fast payload and CRC rejection PASS");
 }

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Experimental FM-1 adapter: LCD CS PC7 -> inverting NPN -> SD CS.
  * PC8 = shared LCD D/C and SD MISO; PC9 clock; PC10 MOSI.
- * Manual test with LCD DMA fully drained; no concurrent LCD transfer. Bit-bang below 84 kHz
+ * Manual test with LCD DMA fully drained; no concurrent LCD transfer. Commands below 84 kHz
  * (6 us minimum in each half), 200 us guard at every CS transition.
  * Guarded LCD HAL restored after probe; 1k external MISO series resistance required.
  */
@@ -41,6 +41,22 @@ static uint8_t sd_bus_byte(uint8_t v)
         fm1_delay_us(6);
         FM1_LCD_PC_OUT|=FM1_LCD_CLK;
         fm1_delay_us(6);
+        r=(uint8_t)((r<<1)|((FM1_PR(FM1_PC,FM1_IN)&FM1_LCD_DC)!=0u));
+        FM1_LCD_PC_OUT&=~FM1_LCD_CLK;
+    }
+    return r;
+}
+/* Only used after receiving CMD17 data token with MOSI already high.
+ * Short delay in 24 MHz ticks. CS handoff and commands stay unchanged. */
+static uint8_t sd_receive_fast(void)
+{
+    uint8_t r=0;
+    for(unsigned i=0;i<8;i++){
+        uint32_t t=fm1_ticks();
+        while((uint32_t)(fm1_ticks()-t)<4u){}
+        FM1_LCD_PC_OUT|=FM1_LCD_CLK;
+        t=fm1_ticks();
+        while((uint32_t)(fm1_ticks()-t)<4u){}
         r=(uint8_t)((r<<1)|((FM1_PR(FM1_PC,FM1_IN)&FM1_LCD_DC)!=0u));
         FM1_LCD_PC_OUT&=~FM1_LCD_CLK;
     }
